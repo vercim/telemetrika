@@ -60,4 +60,8 @@ The receiver prints its loopback HTTPS URL and each received JSON report. Keep i
 
 ## Cloudflare Worker
 
-The [Worker guide](worker/README.md) covers local checks, the snapshot route, and PostHog configuration.
+The [Worker guide](worker/README.md) covers local checks, an HTTPS pilot using HandyCam and a local substitute for PostHog, and configuration for a PostHog test project.
+
+## PostHog dashboard
+
+The [dashboard guide](dashboard/README.md) covers the SQL insights for the three sections and the local acceptance tests.
