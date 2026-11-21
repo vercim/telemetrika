@@ -1,22 +1,24 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
 const fixture = await readFile(path("../../fixtures/handycam-v1.json"), "utf8");
+const modules = ["worker.mjs", ...(await readdir(path("../src")))
+  .filter((name) => name.endsWith(".mjs") && name !== "worker.mjs")];
 
 test("runs the production entry point through workerd against a local PostHog substitute", { timeout: 20000 }, async () => {
-  const app = new Miniflare({
+  const app = new Miniflare(convertV4MiniflareOptions({
     workers: [
       {
         name: "telemetrika",
-        scriptPath: path("../src/worker.mjs"),
-        modules: true,
+        modulesRoot: path("../src"),
+        modules: modules.map((name) => ({ type: "ESModule", path: path(`../src/${name}`) })),
         compatibilityDate: "2026-04-01",
         bindings: { POSTHOG_REGION: "eu", POSTHOG_PROJECT_TOKEN: "phc_test_only" },
-        ratelimits: { SNAPSHOT_LIMIT: { simple: { limit: 3, period: 60 } } },
+        ratelimits: { SNAPSHOT_LIMIT: { namespace_id: "1", simple: { limit: 3, period: 60 } } },
         outboundService: "posthog-stub",
       },
       {
@@ -25,7 +27,7 @@ test("runs the production entry point through workerd against a local PostHog su
         modules: true,
       },
     ],
-  });
+  }));
   try {
     const receiver = await app.getWorker("telemetrika");
     const posthog = await app.getWorker("posthog-stub");
