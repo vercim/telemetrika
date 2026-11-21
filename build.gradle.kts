@@ -18,6 +18,13 @@ tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
 }
 
+tasks.jar {
+    from("LICENSE") {
+        into("META-INF")
+        rename { "LICENSE-Telemetrika" }
+    }
+}
+
 // Exercise the same library artifact that an application will embed.
 val packagedTestClasspath = sourceSets.test.get().output +
     configurations.testRuntimeClasspath.get() + files(tasks.jar)
@@ -37,5 +44,12 @@ tasks.register<JavaExec>("demo") {
     group = "verification"
     description = "Sends two snapshots to a local HTTPS receiver and prints them."
     mainClass = "im.verc.telemetrika.LocalDemo"
+    classpath = packagedTestClasspath
+}
+
+tasks.register<JavaExec>("pilotReceiver") {
+    group = "verification"
+    description = "Prints requests sent to a local HTTPS receiver for the HandyCam pilot."
+    mainClass = "im.verc.telemetrika.PilotReceiver"
     classpath = packagedTestClasspath
 }

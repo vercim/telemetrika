@@ -49,3 +49,11 @@ The library is written to `build/libs/telemetrika-core-0.1.0-SNAPSHOT.jar`. The 
 The demo starts an HTTPS receiver on a free loopback port. It prints two JSON requests about three seconds apart. Both reports share an `installation_id`. The value of `mode` changes from `before` to `after`. Each report includes `count: 0`, `off: false` and `unavailable: null`. The disabled `hidden` field is omitted.
 
 Run the demo again to see the same ID after restart. Inspect the `.properties` file under `build/demo-state/telemetrika` for the ID and last success time. The receiver and its TLS fixture are only on the test classpath.
+
+## Receive HandyCam pilot reports
+
+```powershell
+.\gradlew.bat jar pilotReceiver
+```
+
+The receiver prints its loopback HTTPS URL and each received JSON report. Keep it running while testing HandyCam. Its test certificate is in `src/test/resources/loopback.p12` under the alias `telemetrika-test-loopback` with password `loopback`.
