@@ -7,3 +7,6 @@ build/
 out/
 run/
 .run/
+/worker/node_modules/
+.wrangler/
+/worker/.dev.vars*

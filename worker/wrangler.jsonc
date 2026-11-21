@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "telemetrika-receiver",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2026-04-01",
+  "observability": { "enabled": false },
+  "ratelimits": [
+    { "name": "SNAPSHOT_LIMIT", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } }
+  ]
+}

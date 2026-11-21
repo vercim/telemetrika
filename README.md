@@ -57,3 +57,7 @@ Run the demo again to see the same ID after restart. Inspect the `.properties` f
 ```
 
 The receiver prints its loopback HTTPS URL and each received JSON report. Keep it running while testing HandyCam. Its test certificate is in `src/test/resources/loopback.p12` under the alias `telemetrika-test-loopback` with password `loopback`.
+
+## Cloudflare Worker
+
+The [Worker guide](worker/README.md) covers local checks, the snapshot route, and PostHog configuration.

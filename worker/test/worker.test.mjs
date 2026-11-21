@@ -1,0 +1,153 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import { createWorker } from "../src/worker.mjs";
+
+const fixture = await readFile(new URL("../../fixtures/handycam-v1.json", import.meta.url), "utf8");
+const snapshot = JSON.parse(fixture);
+const ip = "192.0.2.42";
+const token = "phc_test_only";
+const env = {
+  POSTHOG_REGION: "eu",
+  POSTHOG_PROJECT_TOKEN: token,
+  SNAPSHOT_LIMIT: { limit: async () => ({ success: true }) },
+};
+
+function request(body = fixture, headers = {}) {
+  return new Request("https://telemetrika.test/v1/snapshots", {
+    method: "POST", body, headers: { "Content-Type": "application/json", ...headers },
+    ...(typeof body === "string" ? {} : { duplex: "half" }),
+  });
+}
+
+function noCapture() {
+  assert.fail("Invalid requests must not reach PostHog");
+}
+
+function acknowledge(init, result = "ok") {
+  const [event] = JSON.parse(init.body).batch;
+  return Response.json({ results: { [event.uuid]: { result } } });
+}
+
+test("waits for the matching PostHog result and sends only the pilot properties", async () => {
+  const before = Date.now();
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const worker = createWorker(async (url, init) => {
+    entered.resolve({ url, init });
+    await release.promise;
+    return acknowledge(init);
+  });
+  const incoming = request(fixture, {
+    "CF-Connecting-IP": ip, "X-Forwarded-For": ip,
+    "User-Agent": "player-agent", "Cookie": "player-cookie", "Authorization": "player-auth",
+  });
+  let finished = false;
+  const pending = worker.fetch(incoming, {
+    ...env, SNAPSHOT_LIMIT: { async limit({ key }) { return { success: key === ip }; } },
+  }).then((response) => { finished = true; return response; });
+  const { url, init } = await entered.promise;
+  assert.equal(finished, false);
+  assert.equal(url, "https://eu.i.posthog.com/i/v1/analytics/events");
+  assert.equal(init.method, "POST");
+  assert.equal(init.redirect, "manual");
+  assert.equal(init.headers.Authorization, "Bearer " + token);
+  assert.equal(init.headers["User-Agent"], "telemetrika-worker/0.1.0");
+  assert.doesNotMatch(JSON.stringify(init.headers) + init.body, /192\.0\.2\.42|player-agent|player-cookie|player-auth/);
+
+  const { batch, created_at } = JSON.parse(init.body);
+  assert.equal(batch.length, 1);
+  const [event] = batch;
+  assert.equal(event.event, "telemetrika_snapshot");
+  assert.match(event.uuid, /^[\da-f]{8}-[\da-f]{4}-7[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/);
+  assert.equal(event.distinct_id, "handycam:" + snapshot.installation_id);
+  assert.notEqual(event.uuid, snapshot.installation_id);
+  assert.ok(Date.parse(event.timestamp) >= before && Date.parse(event.timestamp) <= Date.now());
+  assert.equal(event.timestamp, created_at);
+  assert.deepEqual(event.properties, { ...snapshot, $geoip_disable: true });
+  assert.deepEqual(event.options, { process_person_profile: false, disable_skew_correction: true });
+  release.resolve();
+  assert.equal((await pending).status, 204);
+});
+
+test("preserves explicit null and absent fields", async () => {
+  const fields = { minecraft_version: null };
+  const worker = createWorker(async (_url, init) => {
+    assert.deepEqual(JSON.parse(init.body).batch[0].properties.fields, fields);
+    return acknowledge(init, "warning");
+  });
+  assert.equal((await worker.fetch(request(JSON.stringify({ ...snapshot, fields })), env)).status, 204);
+});
+
+test("rejects missing and invalid installation IDs", async () => {
+  const worker = createWorker(noCapture);
+  for (const installation_id of [undefined, null, 7, "bad", snapshot.installation_id + "\n",
+    "701c5de9-0753-1cb5-a26a-32817bbcb017", "701c5de9-0753-4cb5-726a-32817bbcb017"]) {
+    const payload = JSON.stringify({ ...snapshot, installation_id });
+    assert.equal((await worker.fetch(request(payload), env)).status, 400);
+  }
+});
+
+test("rejects unknown projects, fields and invalid types", async () => {
+  const worker = createWorker(noCapture);
+  for (const value of [null, [], { ...snapshot, project_id: "__proto__" }, { ...snapshot, timestamp: 0 },
+    ...[null, [], {}, { ip }, { loader: false }, { loader: "quilt" }, { mod_version: "1".repeat(65) },
+      { minecraft_version: {} }].map((fields) => ({ ...snapshot, fields }))]) {
+    assert.equal((await worker.fetch(request(JSON.stringify(value)), env)).status, 400);
+  }
+});
+
+test("validates media type, UTF-8 and a byte limit even for streams", async () => {
+  const worker = createWorker(noCapture);
+  assert.equal((await worker.fetch(request(fixture, { "Content-Type": "text/plain" }), env)).status, 415);
+  assert.equal((await worker.fetch(request(fixture, { "Content-Encoding": "gzip" }), env)).status, 415);
+  assert.equal((await worker.fetch(request("{"), env)).status, 400);
+  assert.equal((await worker.fetch(request(new Uint8Array([0xff])), env)).status, 400);
+  assert.equal((await worker.fetch(request(fixture, { "Content-Length": "4097" }), env)).status, 413);
+
+  const body = new ReadableStream({
+    start(controller) {
+      const chunk = new TextEncoder().encode("я".repeat(1050));
+      controller.enqueue(chunk);
+      controller.enqueue(chunk);
+      controller.close();
+    },
+  });
+  assert.equal((await worker.fetch(request(body), env)).status, 413);
+});
+
+test("limits requests and fails closed if the rate limiter is unavailable", async () => {
+  const worker = createWorker(noCapture);
+  const rateLimited = await worker.fetch(request(), {
+    ...env, SNAPSHOT_LIMIT: { limit: async () => ({ success: false }) },
+  });
+  assert.equal(rateLimited.status, 429);
+  assert.equal(rateLimited.headers.get("Retry-After"), "60");
+  assert.equal((await worker.fetch(request(), { ...env, SNAPSHOT_LIMIT: undefined })).status, 503);
+});
+
+test("rejects unknown routes and unsupported methods", async () => {
+  const worker = createWorker(noCapture);
+  assert.equal((await worker.fetch(new Request("https://telemetrika.test/other"), env)).status, 404);
+  const wrongMethod = await worker.fetch(new Request("https://telemetrika.test/v1/snapshots"), env);
+  assert.equal(wrongMethod.status, 405);
+  assert.equal(wrongMethod.headers.get("Allow"), "POST");
+});
+
+test("never acknowledges timeouts, dropped or retryable events, and missing acknowledgements", async () => {
+  for (const send of [
+    async () => { throw new DOMException("Timed out", "TimeoutError"); },
+    async () => new Response(null, { status: 429 }),
+    async () => new Response(null, { status: 307, headers: { Location: "https://other.test" } }),
+    async () => new Response(null, { status: 500 }),
+    async () => new Response("not-json"),
+    async () => Response.json({ results: { unrelated: { result: "ok" } } }),
+    async (_url, init) => acknowledge(init, "drop"),
+    async (_url, init) => acknowledge(init, "retry"),
+  ]) {
+    assert.equal((await createWorker(send).fetch(request(), env)).status, 503);
+  }
+  const worker = createWorker(noCapture);
+  assert.equal((await worker.fetch(request(), { ...env, POSTHOG_REGION: "other" })).status, 503);
+  assert.equal((await worker.fetch(request(), { ...env, POSTHOG_PROJECT_TOKEN: undefined })).status, 503);
+});
