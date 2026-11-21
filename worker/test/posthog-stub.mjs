@@ -2,7 +2,7 @@ const captured = [];
 let available = true;
 
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/captured") return Response.json(captured);
     if (url.pathname === "/stop-ingestion") {
@@ -16,7 +16,11 @@ export default {
       return new Response(null, { status: 400 });
     }
     const { batch } = await request.json();
-    captured.push({ event: batch[0], headers: Object.fromEntries(request.headers) });
-    return Response.json({ results: { [batch[0].uuid]: { result: "ok" } } });
+    const [event] = batch;
+    captured.push({ event, headers: Object.fromEntries(request.headers) });
+    if (env.PRINT_SNAPSHOTS) {
+      console.log(`Accepted ${event.properties.project_id} snapshot: ${JSON.stringify(event.properties.fields)}`);
+    }
+    return Response.json({ results: { [event.uuid]: { result: "ok" } } });
   },
 };

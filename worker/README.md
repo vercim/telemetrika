@@ -24,6 +24,46 @@ To try the input validation by hand, run `npm run dev` in one terminal and send 
 curl.exe -i -H "Content-Type: application/json" --data-binary "{}" http://127.0.0.1:8787/v1/snapshots
 ```
 
+## Run the HandyCam pilot locally
+
+Run `npm run pilot:local` in `worker`. Keep the terminal open and copy the HTTPS address printed by the command. The receiver runs the Worker entry point on loopback, with a local PostHog substitute. It prints the fields of each accepted snapshot.
+
+In a second PowerShell terminal, start in the Telemetrika root. Set the URL to the one printed for this run. Import the Worker certificate into a copy of the game JDK's truststore. The example uses the JDK on `PATH`.
+
+```powershell
+$pilotUrl = 'https://127.0.0.1:PORT/v1/snapshots'
+$pilotFiles = New-Item -ItemType Directory "build/worker-pilot-$([guid]::NewGuid().ToString('N'))" -Force
+$pilotCert = Join-Path $pilotFiles.FullName 'worker.pem'
+$pilotTrust = Join-Path $pilotFiles.FullName 'cacerts'
+$gameJdk = Split-Path (Split-Path (Get-Command java.exe).Source)
+keytool -printcert -rfc -sslserver ([uri]$pilotUrl).Authority | Set-Content -Encoding ascii $pilotCert
+Copy-Item (Join-Path $gameJdk 'lib/security/cacerts') $pilotTrust
+keytool -importcert -noprompt -alias telemetrika-worker-pilot -file $pilotCert -keystore $pilotTrust -storepass changeit
+curl.exe -i --cacert $pilotCert -H 'Content-Type: application/json' --data-binary '@fixtures/handycam-v1.json' $pilotUrl
+```
+
+The fixture should get `204` and print the three pilot fields. For the game check, launch the pilot branch in a clean profile with these JVM arguments. Use the actual values of `$pilotUrl` and `$pilotTrust`.
+
+```text
+-Dhandycam.telemetry.endpoint=HTTPS_URL
+-Djavax.net.ssl.trustStore="PATH_TO_COPIED_CACERTS"
+-Djavax.net.ssl.trustStorePassword=changeit
+```
+
+The main menu should trigger one `handycam` snapshot. Repeat with a separate clean profile and `"telemetryEnabled": false` in `config/handycam.json`. Expect no new snapshot and no `config/telemetrika` state. Use separate profiles because a successful upload schedules the next report seven days later.
+
+For `runActiveClient`, set the JVM arguments in the same PowerShell terminal that launches Gradle. Build the core with `gradlew jar` first. Run the following from the HandyCam pilot checkout with `$pilotUrl` and `$pilotTrust` set as above.
+
+```powershell
+$previousJavaOptions = $env:JAVA_TOOL_OPTIONS
+try {
+    $env:JAVA_TOOL_OPTIONS = "$previousJavaOptions -Dhandycam.telemetry.endpoint=$pilotUrl `"-Djavax.net.ssl.trustStore=$pilotTrust`" -Djavax.net.ssl.trustStorePassword=changeit".Trim()
+    .\gradlew.bat runActiveClient
+} finally {
+    $env:JAVA_TOOL_OPTIONS = $previousJavaOptions
+}
+```
+
 ## Connect a PostHog test project
 
 Set `POSTHOG_REGION` to `eu` or `us` and supply `POSTHOG_PROJECT_TOKEN` as a Worker secret. For local development, both can be set in the ignored `.dev.vars` file. Pick the region of the project that issued the token.
