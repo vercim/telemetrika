@@ -71,3 +71,26 @@ Set `POSTHOG_REGION` to `eu` or `us` and supply `POSTHOG_PROJECT_TOKEN` as a Wor
 The outgoing request uses a fresh set of headers. The source address is used only as the Cloudflare rate limit key; player headers and addresses are excluded from the event. The Worker sends `$geoip_disable: true` and disables person processing.
 
 Before accepting player traffic, enable [Discard client IP data](https://posthog.com/docs/privacy/data-storage) in the PostHog project and verify a synthetic event in the project's event view. Confirm the fixture fields, server timestamp and absence of `$ip` and generated `$geoip_*` properties. PostHog can acknowledge a well-formed token that does not match a project, so confirm that the event is visible in the intended project as part of this check.
+
+## Deploy the Cloudflare pilot
+
+The `pilot` environment deploys `telemetrika-receiver-pilot` to your account's public `workers.dev` subdomain. It uses the US PostHog region and rate-limit namespace `1002`. Check that the namespace is available in the Cloudflare account and use the token for the US test project with **Discard client IP data** enabled.
+
+From `worker/`, put only `POSTHOG_PROJECT_TOKEN` in the Git-ignored `.dev.vars.pilot` file. Use the Cloudflare account with Workers write access. The deploy command sends the token as a Worker secret.
+
+If Wrangler needs authorization, run `npx wrangler login --scopes account:read user:read workers_scripts:write` and grant Workers Scripts Write.
+
+```powershell
+npm run check:worker -- --env pilot
+npx wrangler whoami
+npx wrangler deploy --env pilot --secrets-file .dev.vars.pilot
+```
+
+Append `/v1/snapshots` to the URL printed by Wrangler. An empty snapshot should return `400` with `invalid_snapshot`.
+
+```powershell
+$pilotUrl = 'https://telemetrika-receiver-pilot.YOUR_SUBDOMAIN.workers.dev/v1/snapshots'
+curl.exe -i -H 'Content-Type: application/json' --data-binary '{}' $pilotUrl
+```
+
+Launch HandyCam in a fresh test profile with `-Dhandycam.telemetry.endpoint=HTTPS_URL` and the game's standard JVM truststore. At the main menu it should send a snapshot. Confirm the new `telemetrika_snapshot` in PostHog and verify the three version and loader fields and the absence of IP and geolocation properties.

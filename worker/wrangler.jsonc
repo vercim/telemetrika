@@ -6,5 +6,17 @@
   "observability": { "enabled": false },
   "ratelimits": [
     { "name": "SNAPSHOT_LIMIT", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } }
-  ]
+  ],
+  "env": {
+    "pilot": {
+      "name": "telemetrika-receiver-pilot",
+      "workers_dev": true,
+      "preview_urls": false,
+      "vars": { "POSTHOG_REGION": "us" },
+      "secrets": { "required": ["POSTHOG_PROJECT_TOKEN"] },
+      "ratelimits": [
+        { "name": "SNAPSHOT_LIMIT", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } }
+      ]
+    }
+  }
 }
