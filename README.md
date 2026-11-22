@@ -4,29 +4,29 @@ Telemetrika is a Java library that sends snapshots of registered fields over HTT
 
 ## Use in a Java application
 
-Resolve the published package from the GitHub Packages Maven registry attached to `vercim/handycam`.
+Resolve the package from the GitHub Packages Maven registry for `vercim/telemetrika-lib`. Replace `<version>` with a published version.
 
 ```kotlin
 repositories {
     maven {
         name = "githubPackages"
-        url = uri("https://maven.pkg.github.com/vercim/handycam")
-        content { includeModule("im.verc.telemetrika", "telemetrika") }
+        url = uri("https://maven.pkg.github.com/vercim/telemetrika-lib")
+        content { includeModule("dev.vercim.telemetrika", "telemetrika") }
         credentials(PasswordCredentials::class)
     }
 }
 
 dependencies {
-    implementation("im.verc.telemetrika:telemetrika:0.1.0")
+    implementation("dev.vercim.telemetrika:telemetrika:<version>")
 }
 ```
 
-For local builds, set `githubPackagesUsername` and `githubPackagesPassword` in `~/.gradle/gradle.properties` to your GitHub login and a classic token with `read:packages` and access to Handycam. [GitHub Packages authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-apache-maven-registry#authenticating-to-github-packages)
+For local builds, set `githubPackagesUsername` and `githubPackagesPassword` in `~/.gradle/gradle.properties` to your GitHub login and a personal access token (classic) with `read:packages` from an account with access to `vercim/telemetrika-lib`. CI in another repository can pass these credentials as `ORG_GRADLE_PROJECT_githubPackagesUsername` and `ORG_GRADLE_PROJECT_githubPackagesPassword`. [GitHub Packages authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-gradle-registry#authenticating-to-github-packages)
 
 Register the values after the application loads its settings, then start the client.
 
 ```java
-import im.verc.telemetrika.Telemetry;
+import dev.vercim.telemetrika.Telemetry;
 import java.net.URI;
 import java.nio.file.Path;
 
@@ -61,9 +61,9 @@ The library is written to `build/libs/telemetrika-0.1.0.jar`. The tests run agai
 
 ## Publish to GitHub Packages
 
-1. Set `PACKAGES_PUBLISH_USERNAME` as an Actions variable in `vercim/telemetrika` and `PACKAGES_PUBLISH_TOKEN` as an Actions secret. Use the token owner's GitHub login and a classic token with `write:packages` and write access to `vercim/handycam`. [GitHub Packages permissions](https://docs.github.com/en/packages/learn-github-packages/about-permissions-for-github-packages#about-scopes-and-permissions-for-package-registries)
-2. Push the tag matching `version` in `gradle.properties`, such as `v0.1.0`. The workflow tests the JAR on Java 17 and 25 and publishes it to the Maven registry for `vercim/handycam`.
-3. Check that the version appears in Handycam's GitHub Packages. The Handycam workflows download the version pinned in the mod's `gradle.properties` using their built-in `GITHUB_TOKEN`.
+1. Set the release version in `gradle.properties` and commit the change.
+2. Push a new `v<version>` tag for that commit. The workflow tests the JAR on Java 17 and 25 and publishes it to the Maven registry for `vercim/telemetrika-lib` using its built-in `GITHUB_TOKEN` with `packages: write`. [Publishing Java packages with Gradle](https://docs.github.com/en/actions/tutorials/publish-packages/publish-java-packages-with-gradle#publishing-packages-to-github-packages)
+3. Check that the version appears in the repository's GitHub Packages.
 
 ## Cloudflare Worker
 

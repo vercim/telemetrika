@@ -1,4 +1,4 @@
-package im.verc.telemetrika;
+package dev.vercim.telemetrika;
 
 import java.text.ParsePosition;
 import java.text.SimpleDateFormat;

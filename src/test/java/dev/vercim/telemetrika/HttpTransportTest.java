@@ -1,4 +1,4 @@
-package im.verc.telemetrika;
+package dev.vercim.telemetrika;
 
 import javax.net.ssl.SSLContext;
 import java.net.URI;

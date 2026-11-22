@@ -1,4 +1,4 @@
-package im.verc.telemetrika;
+package dev.vercim.telemetrika;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;

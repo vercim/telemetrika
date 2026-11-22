@@ -3,7 +3,7 @@ plugins {
     `maven-publish`
 }
 
-group = "im.verc.telemetrika"
+group = "dev.vercim.telemetrika"
 
 repositories {
     mavenCentral()
@@ -38,17 +38,17 @@ publishing {
             from(components["java"])
             pom {
                 name.set("Telemetrika")
-                description.set("A Java library for asynchronous HTTPS telemetry snapshots.")
-                url.set("https://github.com/vercim/telemetrika")
+                description.set("A library for easily collecting and sending telemetry from mods")
+                url.set("https://github.com/vercim/telemetrika-lib")
                 licenses {
                     license {
-                        name.set("GNU Lesser General Public License, Version 3.0")
-                        url.set("https://www.gnu.org/licenses/lgpl-3.0.html")
+                        name.set("MIT License")
+                        url.set("https://opensource.org/license/mit")
                     }
                 }
                 scm {
-                    connection.set("scm:git:https://github.com/vercim/telemetrika.git")
-                    url.set("https://github.com/vercim/telemetrika")
+                    connection.set("scm:git:https://github.com/vercim/telemetrika-lib.git")
+                    url.set("https://github.com/vercim/telemetrika-lib")
                 }
             }
         }
@@ -56,7 +56,7 @@ publishing {
     repositories {
         maven {
             name = "githubPackages"
-            url = uri("https://maven.pkg.github.com/vercim/handycam")
+            url = uri("https://maven.pkg.github.com/vercim/telemetrika-lib")
             credentials(PasswordCredentials::class)
         }
     }

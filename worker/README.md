@@ -2,7 +2,7 @@
 
 The Cloudflare Worker handles `POST /v1/snapshots` for Handycam (`handycam`). It accepts up to 4 KiB of UTF-8 JSON and requires a UUID v4. Client metadata includes `minecraft_version`, `mod_version`, and one of `fabric`, `forge` and `neoforge` as `loader`. A snapshot must report at least one field. Each field may be missing or explicitly `null`.
 
-Handycam schema 4 also reports `config_version`, `effects_enabled`, `master_intensity`, the Boolean `effect_flags` group and the numeric and enum `effect_settings` group. It sends camera settings from the loaded, migrated config. The collector reports `null` for numbers outside the accepted telemetry bounds of 0–1000 or 0–32 octaves. The receiver accepts earlier version-only snapshots and validates all reported settings against an explicit list of keys and types. See the [complete example](../fixtures/handycam-settings-v4.json).
+Handycam schema 4 also reports `config_version`, `effects_enabled`, `master_intensity`, the Boolean `effect_flags` group and the numeric and enum `effect_settings` group. It sends camera settings from the loaded, migrated config. The collector reports `null` for numbers outside the accepted telemetry bounds of 0–1000 or 0–32 octaves. The receiver accepts earlier version-only snapshots and validates all reported settings against an explicit list of keys and types. See the [complete test snapshot](../fixtures/test-project-settings-v4.json).
 
 The example Cloudflare binding limits requests to 60 per minute per source at each Cloudflare location. The Worker returns `429` with `Retry-After: 60` when that binding rejects a request. Reserve a unique rate-limit namespace in your Cloudflare account before deploying.
 
@@ -18,7 +18,7 @@ npm test
 npm run check:worker
 ```
 
-The workerd integration test sends the shared Handycam fixture, inspects the captured event in a local PostHog substitute and exercises a downstream outage. The Java tests verify that the client serializer produces the same fixture.
+The workerd integration test sets the shared fixture's `project_id` to `handycam`, sends it to the receiver, inspects the captured event in a local PostHog substitute and exercises a downstream outage. The Java tests compare the serializer output to the shared fixture.
 
 To try the input validation by hand, run `npm run dev` in one terminal and send this request from another. It should return `400` with `invalid_snapshot`.
 
@@ -69,12 +69,14 @@ Launch Handycam in a fresh test profile with `-Dhandycam.telemetry.endpoint=HTTP
    npx wrangler deploy --env production --secrets-file .dev.vars.production
    ```
 
-3. Append `/v1/snapshots` to the production Worker URL. From `worker`, send an empty request and the schema 4 fixture. Expect `400` and `204`, respectively.
+3. Append `/v1/snapshots` to the production Worker URL. From `worker`, send an empty request and the schema 4 fixture with `project_id` set to `handycam`. Expect `400` and `204`, respectively.
 
    ```powershell
    $productionUrl = 'https://telemetrika-receiver-production.YOUR_SUBDOMAIN.workers.dev/v1/snapshots'
    curl.exe -i -H 'Content-Type: application/json' --data-binary '{}' $productionUrl
-   curl.exe -i -H 'Content-Type: application/json' --data-binary '@../fixtures/handycam-settings-v4.json' $productionUrl
+   $snapshot = Get-Content -LiteralPath '../fixtures/test-project-settings-v4.json' -Raw | ConvertFrom-Json
+   $snapshot.project_id = 'handycam'
+   $snapshot | ConvertTo-Json -Depth 10 -Compress | curl.exe -i -H 'Content-Type: application/json' --data-binary '@-' $productionUrl
    ```
 
 4. Find the stored `telemetrika_snapshot` by the fixture's `installation_id` in the production PostHog project. Check the version fields, camera settings, timestamp and absence of `$ip` and `$geoip_*` properties. Generate the Handycam SQL insights in that project. [PostHog dashboard](../README.md#posthog-dashboard)

@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  packages: write
 
 concurrency:
   group: telemetrika-package-${{ github.ref }}
@@ -39,8 +40,8 @@ jobs:
           bash ./gradlew test -PtestJava=17 --no-daemon
           bash ./gradlew test -PtestJava=25 --no-daemon
 
-      - name: Publish to the Handycam Maven registry
+      - name: Publish to GitHub Packages
         env:
-          ORG_GRADLE_PROJECT_githubPackagesUsername: ${{ vars.PACKAGES_PUBLISH_USERNAME }}
-          ORG_GRADLE_PROJECT_githubPackagesPassword: ${{ secrets.PACKAGES_PUBLISH_TOKEN }}
+          ORG_GRADLE_PROJECT_githubPackagesUsername: ${{ github.actor }}
+          ORG_GRADLE_PROJECT_githubPackagesPassword: ${{ secrets.GITHUB_TOKEN }}
         run: bash ./gradlew publishMavenPublicationToGithubPackagesRepository --no-daemon

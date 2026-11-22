@@ -1,4 +1,4 @@
-package im.verc.telemetrika;
+package dev.vercim.telemetrika;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;

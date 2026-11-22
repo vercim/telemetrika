@@ -3,9 +3,11 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { createWorker } from "../src/worker.mjs";
 
-const fixture = await readFile(new URL("../../fixtures/handycam-v1.json", import.meta.url), "utf8");
-const snapshot = JSON.parse(fixture);
-const settingsFixture = await readFile(new URL("../../fixtures/handycam-settings-v4.json", import.meta.url), "utf8");
+const snapshot = JSON.parse(await readFile(new URL("../../fixtures/test-project-v1.json", import.meta.url), "utf8"));
+snapshot.project_id = "handycam";
+const fixture = JSON.stringify(snapshot);
+const settingsSnapshot = JSON.parse(await readFile(new URL("../../fixtures/test-project-settings-v4.json", import.meta.url), "utf8"));
+settingsSnapshot.project_id = "handycam";
 const ip = "192.0.2.42";
 const token = "phc_test_only";
 const env = {
@@ -83,10 +85,10 @@ test("preserves explicit null and absent fields", async () => {
 test("forwards all schema 4 HandyCam settings with their original types", async () => {
   const worker = createWorker(async (_url, init) => {
     const [event] = JSON.parse(init.body).batch;
-    assert.deepEqual(event.properties, { ...JSON.parse(settingsFixture), $geoip_disable: true });
+    assert.deepEqual(event.properties, { ...settingsSnapshot, $geoip_disable: true });
     return acknowledge(init);
   });
-  assert.equal((await worker.fetch(request(settingsFixture), env)).status, 204);
+  assert.equal((await worker.fetch(request(JSON.stringify(settingsSnapshot)), env)).status, 204);
 });
 
 test("rejects invalid setting values and undeclared settings", async () => {
