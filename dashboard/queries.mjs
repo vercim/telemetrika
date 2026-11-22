@@ -155,18 +155,17 @@ SELECT calendar.cut_at AS as_of_utc, ${coverageLabel},
 FROM calendar LEFT JOIN daily ON calendar.cut_at = daily.cut_at
 CROSS JOIN coverage
 ORDER BY as_of_utc`,
-    "master-intensity": `${settings}, intensity_samples AS (
-  SELECT nullIf(JSONExtractString(snapshot_fields, 'mod_version'), '') AS mod_version,
-    JSONExtractFloat(snapshot_fields, 'master_intensity') AS master_intensity
+    "master-intensity": `${settings}, intensity_sources AS (
+  SELECT config_version,
+    coalesce(nullIf(JSONExtractRaw(snapshot_fields, 'settings'), ''), snapshot_fields) AS reported_settings
   FROM configured
-  WHERE JSONType(snapshot_fields, 'master_intensity') IN ('Int64', 'UInt64', 'Double')
 )
-SELECT mod_version, master_intensity, count(*) AS installations
-FROM intensity_samples
-WHERE mod_version IS NOT NULL
-GROUP BY mod_version, master_intensity
-ORDER BY mod_version, master_intensity
-LIMIT 1000`,
+SELECT config_version,
+  avg(JSONExtractFloat(reported_settings, 'master_intensity')) AS average_master_intensity
+FROM intensity_sources
+WHERE JSONType(reported_settings, 'master_intensity') IN ('Int64', 'UInt64', 'Double')
+GROUP BY config_version
+ORDER BY config_version`,
     "experimental-features": `${settings}, feature_values AS (
   ${experimentalFeatureEntries}
 ), segments AS (

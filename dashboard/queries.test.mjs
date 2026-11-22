@@ -98,9 +98,8 @@ test("uses the last complete snapshot for each installation and keeps settings s
     { segment: "pan", installations: 1 },
   ]);
   assert.deepEqual(run("master-intensity"), [
-    { mod_version: "2.0", master_intensity: 1.2, installations: 1 },
-    { mod_version: "2.1", master_intensity: 0, installations: 1 },
-    { mod_version: "2.1", master_intensity: 2, installations: 1 },
+    { config_version: 3, average_master_intensity: 2 },
+    { config_version: 4, average_master_intensity: 0.6 },
   ]);
 });
 
