@@ -1,1 +1,1 @@
-rootProject.name = "telemetrika-core"
+rootProject.name = "telemetrika"

@@ -1,0 +1,46 @@
+name: Publish Telemetrika package
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: telemetrika-package-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Verify release tag
+        shell: bash
+        run: |
+          version="$(sed -n 's/^version=//p' gradle.properties)"
+          if [[ -z "$version" || "$version" == *-SNAPSHOT || "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo '::error::The tag must match the release version in gradle.properties'
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            25
+
+      - name: Test the JAR on Java 17 and 25
+        run: |
+          bash ./gradlew test -PtestJava=17 --no-daemon
+          bash ./gradlew test -PtestJava=25 --no-daemon
+
+      - name: Publish to the Handycam Maven registry
+        env:
+          ORG_GRADLE_PROJECT_githubPackagesUsername: ${{ vars.PACKAGES_PUBLISH_USERNAME }}
+          ORG_GRADLE_PROJECT_githubPackagesPassword: ${{ secrets.PACKAGES_PUBLISH_TOKEN }}
+        run: bash ./gradlew publishMavenPublicationToGithubPackagesRepository --no-daemon

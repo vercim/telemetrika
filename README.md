@@ -4,7 +4,26 @@ Telemetrika is a Java library that sends snapshots of registered fields over HTT
 
 ## Use in a Java application
 
-Add the built JAR to the application's classpath. Register the values after the application loads its settings, then start the client.
+Resolve the published package from the GitHub Packages Maven registry attached to `vercim/handycam`.
+
+```kotlin
+repositories {
+    maven {
+        name = "githubPackages"
+        url = uri("https://maven.pkg.github.com/vercim/handycam")
+        content { includeModule("im.verc.telemetrika", "telemetrika") }
+        credentials(PasswordCredentials::class)
+    }
+}
+
+dependencies {
+    implementation("im.verc.telemetrika:telemetrika:0.1.0")
+}
+```
+
+For local builds, set `githubPackagesUsername` and `githubPackagesPassword` in `~/.gradle/gradle.properties` to your GitHub login and a classic token with `read:packages` and access to Handycam. [GitHub Packages authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-apache-maven-registry#authenticating-to-github-packages)
+
+Register the values after the application loads its settings, then start the client.
 
 ```java
 import im.verc.telemetrika.Telemetry;
@@ -38,33 +57,21 @@ Run these commands in PowerShell with a JDK installed. JDK 25 is recommended for
 .\gradlew.bat test -PtestJava=25
 ```
 
-The library is written to `build/libs/telemetrika-core-0.1.0-SNAPSHOT.jar`. The tests run against that JAR. Install both JDKs locally to run the tests on both versions.
+The library is written to `build/libs/telemetrika-0.1.0.jar`. The tests run against that JAR. Install both JDKs locally to run the tests on both versions.
 
-## Try it locally
+## Publish to GitHub Packages
 
-```powershell
-.\gradlew.bat demo
-```
-
-The demo starts an HTTPS receiver on a free loopback port. It prints two JSON requests about three seconds apart. Both reports share an `installation_id`. The value of `mode` changes from `before` to `after`. Each report includes `count: 0`, `off: false` and `unavailable: null`. The disabled `hidden` field is omitted.
-
-Run the demo again to see the same ID after restart. Inspect the `.properties` file under `build/demo-state/telemetrika` for the ID and last success time. The receiver and its TLS fixture are only on the test classpath.
-
-## Receive HandyCam pilot reports
-
-```powershell
-.\gradlew.bat jar pilotReceiver
-```
-
-The receiver prints its loopback HTTPS URL and each received JSON report. Keep it running while testing HandyCam. Its test certificate is in `src/test/resources/loopback.p12` under the alias `telemetrika-test-loopback` with password `loopback`.
+1. Set `PACKAGES_PUBLISH_USERNAME` as an Actions variable in `vercim/telemetrika` and `PACKAGES_PUBLISH_TOKEN` as an Actions secret. Use the token owner's GitHub login and a classic token with `write:packages` and write access to `vercim/handycam`. [GitHub Packages permissions](https://docs.github.com/en/packages/learn-github-packages/about-permissions-for-github-packages#about-scopes-and-permissions-for-package-registries)
+2. Push the tag matching `version` in `gradle.properties`, such as `v0.1.0`. The workflow tests the JAR on Java 17 and 25 and publishes it to the Maven registry for `vercim/handycam`.
+3. Check that the version appears in Handycam's GitHub Packages. The Handycam workflows download the version pinned in the mod's `gradle.properties` using their built-in `GITHUB_TOKEN`.
 
 ## Cloudflare Worker
 
-The [Worker guide](worker/README.md) covers local checks, the HandyCam pilot, and production deployment with a separate PostHog project.
+The [Worker guide](worker/README.md) covers automated checks and production deployment with a separate PostHog project.
 
 ## PostHog dashboard
 
-Generate the HandyCam insights from the repository root with Node.js 24.
+Generate the Handycam insights from the repository root with Node.js 24.
 
 ```powershell
 node dashboard/build.mjs
@@ -73,4 +80,4 @@ node --test dashboard/queries.test.mjs
 
 The queries are written to `dashboard/build/`. They cover installation counts and history, distributions by Minecraft version, loader and mod version, overall intensity, and experimental features.
 
-Save the SQL queries as insights on the HandyCam dashboard. Set the date range to the last 30 days for the overview to show the usual active installation window. The history query counts installs in the 30 days ending at each point and labels windows with insufficient stored history as `partial`.
+Save the SQL queries as insights on the Handycam dashboard. Set the date range to the last 30 days for the overview to show the usual active installation window. The history query counts installs in the 30 days ending at each point and labels windows with insufficient stored history as `partial`.

@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { createPilotRuntime } from "./pilot-runtime.mjs";
+import { createTestRuntime } from "./runtime.mjs";
 
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
 const fixture = await readFile(path("../../fixtures/handycam-v1.json"), "utf8");
 
 test("runs the production entry point through workerd against a local PostHog substitute", { timeout: 20000 }, async () => {
-  const app = createPilotRuntime();
+  const app = createTestRuntime();
   try {
     const receiver = await app.getWorker("telemetrika");
     const posthog = await app.getWorker("posthog-stub");
