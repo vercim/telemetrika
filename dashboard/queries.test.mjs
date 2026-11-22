@@ -23,7 +23,8 @@ function runQueries(t, rows) {
   const addEvent = db.prepare("INSERT INTO events VALUES (?, ?, ?, ?)");
   for (const [index, row] of rows.entries()) {
     const { timestamp, id, fields, event = "telemetrika_snapshot", projectId = "test", uuid = `${index}` } = row;
-    addEvent.run(event, timestamp, uuid, JSON.stringify({ project_id: projectId, installation_id: id, fields }));
+    const authorized = Object.hasOwn(row, "authorized") ? row.authorized : true;
+    addEvent.run(event, timestamp, uuid, JSON.stringify({ project_id: projectId, installation_id: id, fields, authorized }));
   }
   const addCut = db.prepare("INSERT INTO utc_cuts VALUES (?)");
   for (let day = 0; day < 90; day++) addCut.run(subtractDays(midnight(asOf), day));
@@ -122,8 +123,40 @@ test("recomputes the rolling window at each UTC midnight, including expiry", (t)
 
 });
 
-test("marks every history window partial when the project has no stored reports", (t) => {
-  const run = runQueries(t, []);
+test("uses only explicitly authorized snapshots in every report", (t) => {
+  const timestamp = "2026-05-31T00:00:00.000Z";
+  const fields = { minecraft_version: "1.21.4", loader: "fabric", mod_version: "2.0", config_version: 4, master_intensity: 1, experimental_features: { pan: true } };
+  const live = { id: "live", timestamp, fields, authorized: true };
+  const excluded = [undefined, false, null, "true", 1].map((authorized, index) => ({
+    id: `unmarked-${index}`, timestamp, fields, authorized,
+  }));
+  const run = runQueries(t, [live, ...excluded,
+    { ...live, timestamp: asOf, fields: { ...fields, mod_version: "test" }, authorized: undefined },
+    { ...live, id: "old-test", timestamp: subtractDays(timestamp, 60), authorized: undefined },
+  ]);
+  const liveOnly = runQueries(t, [live]);
+  const reports = Object.keys(queries).filter((report) => report !== "unauthorized-snapshots");
+  for (const report of reports) assert.deepEqual(run(report), liveOnly(report), report);
+});
+
+test("lists unmarked snapshots across project IDs without including other events", (t) => {
+  const timestamp = subtractDays(asOf, 60);
+  const fields = { mod_version: "1.0.0" };
+  const run = runQueries(t, [
+    { id: "live", timestamp, fields, authorized: true },
+    { id: "legacy", uuid: "1", timestamp, fields, authorized: undefined },
+    { id: "false", uuid: "2", timestamp, fields, authorized: false, projectId: "test-2" },
+    { id: "string", uuid: "3", timestamp, fields, authorized: "true" },
+    { id: "other", timestamp, fields, authorized: undefined, event: "other" },
+  ]);
+  assert.deepEqual(run("unauthorized-snapshots").map(({ event_id, installation_id, authorized }) =>
+    [event_id, installation_id, authorized]), [
+    ["3", "string", '"true"'], ["2", "false", "false"], ["1", "legacy", null],
+  ]);
+});
+
+test("marks every history window partial when the project has no authorized reports", (t) => {
+  const run = runQueries(t, [{ id: "old-test", timestamp: asOf, fields: {}, authorized: undefined }]);
   const history = run("active-history");
   assert.equal(history.length, 90);
   assert.ok(history.every(({ window_coverage, active_installations }) => window_coverage === "partial" && active_installations === 0));

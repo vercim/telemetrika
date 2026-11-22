@@ -22,7 +22,7 @@
       "name": "telemetrika-receiver-production",
       "workers_dev": true,
       "preview_urls": false,
-      "vars": { "POSTHOG_REGION": "us" },
+      "vars": { "POSTHOG_REGION": "us", "COUNT_IN_STATISTICS": true },
       "secrets": { "required": ["POSTHOG_PROJECT_TOKEN"] },
       "ratelimits": [
         { "name": "SNAPSHOT_LIMIT", "namespace_id": "1003", "simple": { "limit": 60, "period": 60 } }

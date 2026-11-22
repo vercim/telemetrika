@@ -5,6 +5,7 @@ const minecraftOrder = `CASE minecraft_version
   END`;
 
 const historyInterval = "{filters.interval('day')}";
+const authorizedProperty = "JSONExtractRaw(properties, 'authorized')";
 const calendarSteps = {
   second: "addSeconds",
   minute: "addMinutes",
@@ -64,6 +65,7 @@ export function dashboardQueries(projectId = "handycam") {
     JSONExtractRaw(properties, 'fields') AS snapshot_fields
   FROM events
   WHERE event = 'telemetrika_snapshot'
+    AND ${authorizedProperty} = 'true'
     AND JSONExtractString(properties, 'project_id') = '${projectId}'
     AND JSONExtractString(properties, 'installation_id') != ''
     AND timestamp <= now()${filter}
@@ -164,5 +166,16 @@ SELECT segment, installations
 FROM segments
 WHERE installations > 0
 ORDER BY installations DESC, segment`,
+    "unauthorized-snapshots": `SELECT timestamp AS received_at,
+  toString(uuid) AS event_id,
+  JSONExtractString(properties, 'project_id') AS project_id,
+  JSONExtractString(properties, 'installation_id') AS installation_id,
+  nullIf(${authorizedProperty}, '') AS authorized,
+  JSONExtractRaw(properties, 'fields') AS snapshot_fields
+FROM events
+WHERE event = 'telemetrika_snapshot'
+  AND ${authorizedProperty} != 'true'
+ORDER BY received_at DESC, event_id DESC
+LIMIT 1000`,
   };
 }

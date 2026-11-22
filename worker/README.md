@@ -8,6 +8,8 @@ The example Cloudflare binding limits requests to 60 per minute per source at ea
 
 The Worker assigns a timestamp at receipt and sends `telemetrika_snapshot` through [PostHog Capture v1](https://posthog.com/docs/api/capture-v1). The event carries a fresh UUID and uses `project_id:installation_id` as its distinct ID. Its `properties.fields` preserves the snapshot as received. The Worker returns `204` after the matching event receives an `ok` or `warning`. An unreachable service, timeout, or missing or negative acknowledgement returns `503`.
 
+The production Worker adds `properties.authorized: true` to validated snapshots. The pilot Worker and local runs started with `npm run dev` omit the marker. Statistics queries require the boolean `true`, so legacy and test events without it are excluded from counts and history. After deploying the updated Worker, regenerate the SQL with `node dashboard/build.mjs` and replace the saved queries in PostHog. Use `dashboard/build/unauthorized-snapshots.sql` as a table insight to review the 1,000 most recent snapshots without the boolean marker across the PostHog project.
+
 ## Verify locally
 
 Run from the `worker` directory with Node.js 24.
@@ -69,18 +71,15 @@ Launch Handycam in a fresh test profile with `-Dhandycam.telemetry.endpoint=HTTP
    npx wrangler deploy --env production --secrets-file .dev.vars.production
    ```
 
-3. Append `/v1/snapshots` to the production Worker URL. From `worker`, send an empty request and the schema 4 test snapshot with `project_id` set to `handycam`. Expect `400` and `204`, respectively.
+3. Append `/v1/snapshots` to the production Worker URL. Send an empty request and expect `400` with `invalid_snapshot`. Send schema fixtures through the pilot Worker.
 
    ```powershell
    $productionUrl = 'https://telemetrika-receiver-production.YOUR_SUBDOMAIN.workers.dev/v1/snapshots'
    curl.exe -i -H 'Content-Type: application/json' --data-binary '{}' $productionUrl
-   $snapshot = Get-Content -LiteralPath 'test/test.json' -Raw | ConvertFrom-Json
-   $snapshot.project_id = 'handycam'
-   $snapshot | ConvertTo-Json -Depth 10 -Compress | curl.exe -i -H 'Content-Type: application/json' --data-binary '@-' $productionUrl
    ```
 
-4. Find the stored `telemetrika_snapshot` by the test snapshot's `installation_id` in the production PostHog project. Check the version fields, camera settings, timestamp and absence of `$ip` and `$geoip_*` properties. [PostHog dashboard](#posthog-dashboard)
-5. Set `HANDYCAM_TELEMETRY_ENDPOINT` in the Handycam GitHub repository's Actions variables to the verified HTTPS URL. The release workflow embeds this endpoint in each Handycam JAR.
+4. Set `HANDYCAM_TELEMETRY_ENDPOINT` in the Handycam GitHub repository's Actions variables to the verified HTTPS URL. The release workflow embeds this endpoint in each Handycam JAR.
+5. When the first release snapshots arrive in the production PostHog project, confirm `authorized: true`, the expected version and settings fields, and the absence of `$ip` and `$geoip_*` properties.
 
 Production application logs record the status and reason for receiver and ingestion failures. Automatic invocation logs and traces are disabled because request traces can include geolocation. [Cloudflare trace attributes](https://developers.cloudflare.com/workers/observability/traces/spans-and-attributes/)
 

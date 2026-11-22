@@ -73,6 +73,20 @@ test("waits for the matching PostHog result and sends only the pilot properties"
   assert.equal((await pending).status, 204);
 });
 
+test("adds the statistics marker only when explicitly enabled by the receiver", async () => {
+  const properties = [];
+  const worker = createWorker(async (_url, init) => {
+    properties.push(JSON.parse(init.body).batch[0].properties);
+    return acknowledge(init);
+  });
+  for (const enabled of [undefined, false, "true", true]) {
+    assert.equal((await worker.fetch(request(), { ...env, COUNT_IN_STATISTICS: enabled })).status, 204);
+  }
+  const unmarked = { ...snapshot, $geoip_disable: true };
+  assert.equal((await worker.fetch(request(JSON.stringify({ ...snapshot, authorized: true })), env)).status, 400);
+  assert.deepEqual(properties, [unmarked, unmarked, unmarked, { ...unmarked, authorized: true }]);
+});
+
 test("preserves explicit null and absent fields", async () => {
   const fields = { minecraft_version: null, effect_flags: { walk_bob_enabled: null }, effect_settings: { noise_octaves: 0 } };
   const worker = createWorker(async (_url, init) => {

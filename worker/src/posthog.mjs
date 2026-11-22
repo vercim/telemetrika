@@ -22,7 +22,11 @@ export async function capture(snapshot, env, send, receivedAt) {
     distinct_id: snapshot.project_id + ":" + snapshot.installation_id,
     timestamp,
     options: { process_person_profile: false, disable_skew_correction: true },
-    properties: { ...snapshot, $geoip_disable: true },
+    properties: {
+      ...snapshot,
+      $geoip_disable: true,
+      ...(env.COUNT_IN_STATISTICS === true ? { authorized: true } : {}),
+    },
   };
 
   const response = await send("https://" + HOSTS[region] + "/i/v1/analytics/events", {
