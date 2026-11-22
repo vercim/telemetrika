@@ -5,9 +5,6 @@ const isVersion = (value) => typeof value === "string"
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const isBoolean = (value) => typeof value === "boolean";
-const isExperimentalFeatures = (value) => isObject(value)
-  && Object.entries(value).every(([key, enabled]) =>
-    /^[a-z][a-z0-9_]{0,63}$/.test(key) && isBoolean(enabled));
 const isCameraValue = (value) => Number.isFinite(value) && value >= 0 && value <= 1000;
 const isNoiseOctaves = (value) => Number.isInteger(value) && value >= 0 && value <= 32;
 
@@ -16,6 +13,30 @@ function matchesFields(fields, schema) {
   const entries = Object.entries(fields);
   return entries.length > 0 && entries.every(([key, value]) =>
     schema.has(key) && (value === null || schema.get(key)(value)));
+}
+
+const settings = new Map([["master_intensity", isCameraValue]]);
+const experimentalFeatures = new Map([
+  ["walk_bob", new Map([
+    ["enabled", isBoolean],
+    ["intensity", isCameraValue],
+    ["frequency", isCameraValue],
+    ["vertical_multiplier", isCameraValue],
+    ["sprint_multiplier", isCameraValue],
+  ])],
+  ["bow_draw_tilt", new Map([["enabled", isBoolean]])],
+  ["bow_crosshair_shrink", new Map([
+    ["enabled", isBoolean],
+    ["amount", isCameraValue],
+  ])],
+]);
+
+function isExperimentalFeatures(value) {
+  return isObject(value) && Object.entries(value).every(([key, feature]) => {
+    if (isBoolean(feature)) return /^[a-z][a-z0-9_]{0,63}$/.test(key);
+    const schema = experimentalFeatures.get(key);
+    return schema !== undefined && (feature === null || matchesFields(feature, schema));
+  });
 }
 
 const effectFlags = new Map([
@@ -96,9 +117,10 @@ const projects = new Map([
     ["loader", (value) => ["fabric", "forge", "neoforge"].includes(value)],
     ["mod_version", isVersion],
     ["config_version", (value) => value === 4],
+    ["settings", (value) => matchesFields(value, settings)],
+    ["experimental_features", isExperimentalFeatures],
     ["effects_enabled", isBoolean],
     ["master_intensity", isCameraValue],
-    ["experimental_features", isExperimentalFeatures],
     ["effect_flags", (value) => matchesFields(value, effectFlags)],
     ["effect_settings", (value) => matchesFields(value, effectSettings)],
   ])],

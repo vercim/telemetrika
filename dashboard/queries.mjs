@@ -16,6 +16,7 @@ const snapshotPropertyBindings = `properties.project_id AS 'project_id',
       properties.fields.config_version AS 'fields.config_version',
       properties.fields.effects_enabled AS 'fields.effects_enabled',
       properties.fields.master_intensity AS 'fields.master_intensity',
+      properties.fields.settings.master_intensity AS 'fields.settings.master_intensity',
       properties.$geoip_disable AS '$geoip_disable'`;
 export const snapshotFilters = `{filters(
       timestamp AS timestamp,
@@ -166,12 +167,16 @@ FROM intensity_sources
 WHERE JSONType(reported_settings, 'master_intensity') IN ('Int64', 'UInt64', 'Double')
 GROUP BY config_version
 ORDER BY config_version`,
-    "experimental-features": `${settings}, feature_values AS (
+    "experimental-features": `${settings}, reported_features AS (
   ${experimentalFeatureEntries}
+), feature_values AS (
+  SELECT installation_id, feature,
+    CASE WHEN value IN ('true', 'false') THEN value ELSE JSONExtractRaw(value, 'enabled') END AS enabled
+  FROM reported_features
 ), segments AS (
   SELECT feature AS segment, count(DISTINCT installation_id) AS installations
   FROM feature_values
-  WHERE value = 'true'
+  WHERE enabled = 'true'
   GROUP BY feature
   UNION ALL
   SELECT 'All disabled' AS segment, count(*) AS installations
@@ -179,7 +184,7 @@ ORDER BY config_version`,
     SELECT installation_id
     FROM feature_values
     GROUP BY installation_id
-    HAVING min(CASE WHEN value = 'false' THEN 1 ELSE 0 END) = 1
+    HAVING min(CASE WHEN enabled = 'false' THEN 1 ELSE 0 END) = 1
   ) AS disabled_installations
 )
 SELECT segment, installations

@@ -6,8 +6,8 @@ import { createWorker } from "../src/worker.mjs";
 const snapshot = JSON.parse(await readFile(new URL("../../src/test/resources/test.json", import.meta.url), "utf8"));
 snapshot.project_id = "handycam";
 const fixture = JSON.stringify(snapshot);
-const settingsSnapshot = JSON.parse(await readFile(new URL("./test.json", import.meta.url), "utf8"));
-settingsSnapshot.project_id = snapshot.project_id;
+const legacySnapshot = JSON.parse(await readFile(new URL("./test.json", import.meta.url), "utf8"));
+legacySnapshot.project_id = snapshot.project_id;
 const ip = "192.0.2.42";
 const token = "phc_test_only";
 const env = {
@@ -88,7 +88,11 @@ test("adds the statistics marker only when explicitly enabled by the receiver", 
 });
 
 test("preserves explicit null and absent fields", async () => {
-  const fields = { minecraft_version: null, effect_flags: { walk_bob_enabled: null }, effect_settings: { noise_octaves: 0 } };
+  const fields = {
+    minecraft_version: null,
+    settings: { master_intensity: null },
+    experimental_features: { walk_bob: { enabled: null, intensity: 0 }, bow_crosshair_shrink: null },
+  };
   const worker = createWorker(async (_url, init) => {
     assert.deepEqual(JSON.parse(init.body).batch[0].properties.fields, fields);
     return acknowledge(init, "warning");
@@ -96,19 +100,37 @@ test("preserves explicit null and absent fields", async () => {
   assert.equal((await worker.fetch(request(JSON.stringify({ ...snapshot, fields })), env)).status, 204);
 });
 
-test("forwards all schema 4 settings with their original types", async () => {
+test("still accepts version-only snapshots and legacy settings", async () => {
+  const { minecraft_version, loader, mod_version } = snapshot.fields;
+  const samples = [
+    { ...snapshot, fields: { minecraft_version, loader, mod_version } },
+    legacySnapshot,
+    { ...snapshot, fields: { experimental_features: { walk_bob: false, feature_a: true } } },
+  ];
+  const captured = [];
   const worker = createWorker(async (_url, init) => {
     const [event] = JSON.parse(init.body).batch;
-    assert.deepEqual(event.properties, { ...settingsSnapshot, $geoip_disable: true });
+    captured.push(event.properties);
     return acknowledge(init);
   });
-  assert.equal((await worker.fetch(request(JSON.stringify(settingsSnapshot)), env)).status, 204);
+  for (const sample of samples) {
+    assert.equal((await worker.fetch(request(JSON.stringify(sample)), env)).status, 204);
+  }
+  assert.deepEqual(captured, samples.map((sample) => ({ ...sample, $geoip_disable: true })));
 });
 
 test("rejects invalid setting values and undeclared settings", async () => {
   const worker = createWorker(noCapture);
   for (const fields of [
     { config_version: 5 }, { config_version: "4" }, { telemetry_enabled: true },
+    { settings: {} }, { settings: { intensity: 1 } }, { settings: { master_intensity: "1.6" } },
+    { settings: { master_intensity: -1 } }, { settings: { master_intensity: 1001 } },
+    { experimental_features: [] }, { experimental_features: { walk_bob: [] } },
+    { experimental_features: { walk_bob: {} } }, { experimental_features: { walk_bob: { enabled: 1 } } },
+    { experimental_features: { walk_bob: { intensity: 1001 } } },
+    { experimental_features: { bow_crosshair_shrink: { amount: -1 } } },
+    { experimental_features: { bow_draw_tilt: { amount: 1 } } },
+    { experimental_features: { unknown_feature: { enabled: true } } },
     { effects_enabled: "false" }, { master_intensity: -1 }, { master_intensity: 1001 },
     { effect_flags: [] }, { effect_flags: {} }, { effect_flags: { idle_enabled: 1 } },
     { effect_flags: { unknown_flag: true } }, { effect_settings: { player_name: "Probe" } },

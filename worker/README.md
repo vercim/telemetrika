@@ -2,7 +2,9 @@
 
 The Cloudflare Worker handles `POST /v1/snapshots` for Handycam (`handycam`). It accepts up to 4 KiB of UTF-8 JSON and requires a UUID v4. Client metadata includes `minecraft_version`, `mod_version`, and one of `fabric`, `forge` and `neoforge` as `loader`. A snapshot must report at least one field. Each field may be missing or explicitly `null`.
 
-Handycam schema 4 also reports `config_version`, `effects_enabled`, `master_intensity`, the Boolean `effect_flags` group and the numeric and enum `effect_settings` group. It sends camera settings from the loaded, migrated config. The collector reports `null` for numbers outside the accepted telemetry bounds of 0–1000 or 0–32 octaves. The receiver accepts earlier version-only snapshots and validates all reported settings against an explicit list of keys and types. See the [complete test snapshot](test/test.json).
+Handycam reports `config_version` and camera settings from the loaded, migrated config. `settings` contains `master_intensity`. `experimental_features` contains one object per feature (`walk_bob`, `bow_draw_tilt`, and `bow_crosshair_shrink`) with its `enabled` flag and any feature-specific parameters. The receiver validates the allowed keys, types, and numeric range of 0–1000. The collector reports `null` for out-of-range numbers. See the [complete test snapshot](../src/test/resources/test.json).
+
+The receiver also accepts earlier version-only snapshots, legacy Boolean values in `experimental_features`, and the former top-level intensity and effect settings. See the [legacy settings fixture](test/test.json).
 
 The example Cloudflare binding limits requests to 60 per minute per source at each Cloudflare location. The Worker returns `429` with `Retry-After: 60` when that binding rejects a request. Reserve a unique rate-limit namespace in your Cloudflare account before deploying.
 
@@ -98,6 +100,8 @@ node dashboard/build.mjs
 
 Save the queries from `dashboard/build/` as SQL insights on the Handycam dashboard. Set the overview to Last 30 days. Overview reports select the latest snapshot per installation after applying PostHog's date and property filters. Use the bound keys such as `project_id`, `installation_id`, `fields.loader`, `fields.minecraft_version`, and `fields.mod_version`. PostHog reports an error if an active filter has no binding.
 
-Master intensity shows one average per `config_version`. Each installation with a numeric intensity contributes one value from its latest matching snapshot.
+Master intensity shows one average per `config_version`. Each installation with a numeric intensity contributes one value from its latest matching snapshot. The report reads `settings.master_intensity` and falls back to the legacy top-level key for snapshots without `settings`.
+
+Experimental features uses each feature's `enabled` flag or its legacy Boolean value. The `All disabled` segment counts installations whose reported experimental features are all explicitly disabled.
 
 Activity history uses a bounded date range to place points at the selected interval. It applies the bound event property filters to each rolling 30-day window, including snapshots before the selected start date. Coverage uses the first authorized snapshot regardless of the property filters. Windows with insufficient history are labeled `partial`. Use a bounded date range such as Last 30 days for this tile when the dashboard uses All time.

@@ -84,9 +84,7 @@ public final class Telemetry implements AutoCloseable {
         }
 
         public Builder group(String name, Consumer<GroupBuilder> configure) {
-            GroupBuilder group = new GroupBuilder();
-            configure.accept(group);
-            fields.group(name, group.fields.freeze());
+            GroupBuilder.register(fields, name, configure);
             return this;
         }
 
@@ -128,7 +126,7 @@ public final class Telemetry implements AutoCloseable {
         }
     }
 
-    /** Registers the fields of one group. Groups cannot contain other groups. */
+    /** Registers the fields and child groups of one group. */
     public static final class GroupBuilder {
         private final Fields.Registration fields = new Fields.Registration();
 
@@ -142,6 +140,17 @@ public final class Telemetry implements AutoCloseable {
         public GroupBuilder field(String name, Supplier<?> value, BooleanSupplier enabled) {
             fields.add(name, value, enabled);
             return this;
+        }
+
+        public GroupBuilder group(String name, Consumer<GroupBuilder> configure) {
+            register(fields, name, configure);
+            return this;
+        }
+
+        private static void register(Fields.Registration parent, String name, Consumer<GroupBuilder> configure) {
+            GroupBuilder group = new GroupBuilder();
+            configure.accept(group);
+            parent.group(name, group.fields.freeze());
         }
     }
 

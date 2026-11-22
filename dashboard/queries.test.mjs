@@ -33,7 +33,7 @@ function runQueries(t, rows, propertyFilter = "1") {
   db.function("toStartOfDay", (timestamp, _zone) => midnight(timestamp));
   db.function("subtractDays", subtractDays);
   db.function("toString", (value) => String(value));
-  const jsonFunction = (name, convert) => db.function(name, (json, key) => convert(JSON.parse(json || "{}")[key]));
+  const jsonFunction = (name, convert) => db.function(name, (json, key) => convert(JSON.parse(json || "{}")?.[key]));
   jsonFunction("JSONExtractRaw", (value) => JSON.stringify(value) ?? "");
   jsonFunction("JSONExtractString", (value) => typeof value === "string" ? value : "");
   jsonFunction("JSONExtractInt", (value) => Number.isInteger(value) ? value : 0);
@@ -57,22 +57,33 @@ function runQueries(t, rows, propertyFilter = "1") {
 
 test("groups installations by reported experimental feature states", (t) => {
   const run = runQueries(t, [
-    { id: "a", timestamp: asOf, fields: { config_version: 4, experimental_features: { pan: false, sway: false } } },
-    { id: "b", timestamp: asOf, fields: { config_version: 4, experimental_features: { pan: true, sway: true } } },
-    { id: "c", timestamp: asOf, fields: { config_version: 4, experimental_features: { pan: false, sway: null } } },
+    { id: "a", timestamp: asOf, fields: { config_version: 4, experimental_features: { walk_bob: false, bow_draw_tilt: false } } },
+    { id: "b", timestamp: asOf, fields: { config_version: 4, experimental_features: {
+      walk_bob: { enabled: true, intensity: 0 }, bow_draw_tilt: { enabled: true },
+    } } },
+    { id: "c", timestamp: asOf, fields: { config_version: 4, experimental_features: {
+      walk_bob: { enabled: false }, bow_draw_tilt: { enabled: null },
+    } } },
     { id: "d", timestamp: asOf, fields: { config_version: 4, effect_flags: { idle_enabled: true } } },
+    { id: "e", timestamp: asOf, fields: { config_version: 4, experimental_features: {
+      walk_bob: { enabled: false, intensity: 1 }, bow_crosshair_shrink: { enabled: false, amount: 0.75 },
+    } } },
+    { id: "f", timestamp: asOf, fields: { config_version: 4, experimental_features: {
+      walk_bob: { intensity: 1 }, bow_crosshair_shrink: { enabled: "true" },
+    } } },
+    { id: "g", timestamp: asOf, fields: { config_version: 4, experimental_features: { walk_bob: true } } },
   ]);
   assert.deepEqual(run("experimental-features"), [
-    { segment: "All disabled", installations: 1 },
-    { segment: "pan", installations: 1 },
-    { segment: "sway", installations: 1 },
+    { segment: "All disabled", installations: 2 },
+    { segment: "walk_bob", installations: 2 },
+    { segment: "bow_draw_tilt", installations: 1 },
   ]);
 });
 
 test("uses the last complete snapshot for each installation and keeps settings separated by schema", (t) => {
   const run = runQueries(t, [
     { id: "updated", timestamp: "2026-05-20T00:00:00.000Z", fields: { minecraft_version: "1.21.4", mod_version: "2.0", config_version: 3, effects_enabled: true, master_intensity: 1.4 } },
-    { id: "updated", timestamp: "2026-05-30T00:00:00.000Z", fields: { minecraft_version: "1.21.10", loader: "fabric", mod_version: "2.1", config_version: 4, effects_enabled: false, master_intensity: 0, experimental_features: { pan: null, sway: false } } },
+    { id: "updated", timestamp: "2026-05-30T00:00:00.000Z", fields: { minecraft_version: "1.21.10", loader: "fabric", mod_version: "2.1", config_version: 4, master_intensity: 9, settings: { master_intensity: 0 }, experimental_features: { pan: null, sway: false } } },
     { id: "steady", timestamp: "2026-05-28T00:00:00.000Z", fields: { minecraft_version: "1.21.4", loader: "forge", mod_version: "2.0", config_version: 4, effects_enabled: true, master_intensity: 1.2, experimental_features: { pan: true, sway: "true" } } },
     { id: "hidden", timestamp: "2026-05-20T00:00:00.000Z", fields: { minecraft_version: "26.3", loader: "neoforge", mod_version: "hidden", config_version: 4, effects_enabled: true, master_intensity: 1.5 } },
     { id: "hidden", timestamp: "2026-05-29T00:00:00.000Z", fields: { minecraft_version: null, mod_version: null, config_version: 4, effects_enabled: null, master_intensity: null } },
@@ -125,7 +136,7 @@ test("recomputes the rolling window at each UTC midnight, including expiry", (t)
 
 test("uses only explicitly authorized snapshots in every report", (t) => {
   const timestamp = "2026-05-31T00:00:00.000Z";
-  const fields = { minecraft_version: "1.21.4", loader: "fabric", mod_version: "2.0", config_version: 4, master_intensity: 1, experimental_features: { pan: true } };
+  const fields = { minecraft_version: "1.21.4", loader: "fabric", mod_version: "2.0", config_version: 4, settings: { master_intensity: 1 }, experimental_features: { walk_bob: { enabled: true } } };
   const live = { id: "live", timestamp, fields, authorized: true };
   const excluded = [undefined, false, null, "true", 1].map((authorized, index) => ({
     id: `unmarked-${index}`, timestamp, fields, authorized,

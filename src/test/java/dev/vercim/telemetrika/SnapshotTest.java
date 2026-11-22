@@ -49,7 +49,8 @@ class SnapshotTest {
                         .field("b", () -> false)
                         .field("c", SnapshotTest::unavailable)
                         .field("d", SnapshotTest::unexpectedRead, () -> false))
-                .group("empty", group -> group.field("skip", SnapshotTest::unexpectedRead, () -> false))
+                .group("empty", group -> group.group("nested", child ->
+                        child.field("skip", SnapshotTest::unexpectedRead, () -> false)))
                 .build(clock, worker, transport)) {
             telemetry.start();
             worker.runReady();
@@ -137,6 +138,8 @@ class SnapshotTest {
                 () -> builder().group("x", group -> {}).field("x", () -> 1));
         assertThrows(IllegalArgumentException.class,
                 () -> builder().group("x", group -> group.field("y", () -> true).field("y", () -> false)));
+        assertThrows(IllegalArgumentException.class,
+                () -> builder().group("x", group -> group.field("y", () -> true).group("y", child -> {})));
     }
 
     @ParameterizedTest
