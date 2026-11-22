@@ -8,7 +8,11 @@ The example Cloudflare binding limits requests to 60 per minute per source at ea
 
 The Worker assigns a timestamp at receipt and sends `telemetrika_snapshot` through [PostHog Capture v1](https://posthog.com/docs/api/capture-v1). The event carries a fresh UUID and uses `project_id:installation_id` as its distinct ID. Its `properties.fields` preserves the snapshot as received. The Worker returns `204` after the matching event receives an `ok` or `warning`. An unreachable service, timeout, or missing or negative acknowledgement returns `503`.
 
-The production Worker adds `properties.authorized: true` to validated snapshots. The pilot Worker and local runs started with `npm run dev` omit the marker. Statistics queries require the boolean `true`, so legacy and test events without it are excluded from counts and history. After deploying the updated Worker, regenerate the SQL with `node dashboard/build.mjs` and replace the saved queries in PostHog. Use `dashboard/build/unauthorized-snapshots.sql` as a table insight. It scans snapshots across the PostHog project and shows the total number without the boolean marker even when PostHog limits the displayed rows. Add a `timestamp` condition in the SQL editor to inspect earlier rows.
+The production Worker adds `properties.authorized: true` to every validated snapshot it receives, including test fixtures. Statistics queries require the boolean `true`, so legacy and test events without it are excluded from counts and history.
+
+Never set `properties.authorized: true` on a test event, including when sending directly to PostHog. Send valid test snapshots only to the pilot Worker or a local Worker started with `npm run dev`. Both omit the marker.
+
+After deploying the updated Worker, regenerate the SQL with `node dashboard/build.mjs` and replace the saved queries in PostHog. Use `dashboard/build/unauthorized-snapshots.sql` as a table insight. It scans snapshots across the PostHog project and shows the total number without the boolean marker even when PostHog limits the displayed rows. Add a `timestamp` condition in the SQL editor to inspect earlier rows.
 
 ## Verify locally
 
