@@ -14,7 +14,7 @@ The production Worker adds `properties.authorized: true` to every validated snap
 
 Never set `properties.authorized: true` on a test event, including when sending directly to PostHog. Send valid test snapshots only to the test Worker or a local Worker started with `npm run dev`. Both omit the marker.
 
-After deploying the updated Worker, regenerate the SQL with `node dashboard/build.mjs` and replace the saved queries in PostHog. Use `dashboard/build/unauthorized-snapshots.sql` as a table insight. It scans snapshots across the PostHog project and shows the total number without the boolean marker even when PostHog limits the displayed rows. Add a `timestamp` condition in the SQL editor to inspect earlier rows.
+After deploying the updated Worker, regenerate the SQL with `node dashboard/build.mjs` and replace the saved queries in PostHog. Use `dashboard/build/unauthorized-snapshots.sql` as a number insight. It counts snapshots across the PostHog project without the boolean marker. Add a `timestamp` condition in the SQL editor to restrict the time range.
 
 ## Verify locally
 

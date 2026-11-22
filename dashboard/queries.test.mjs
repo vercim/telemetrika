@@ -163,7 +163,7 @@ test("filters activity properties while retaining the lookback and coverage", (t
   });
 });
 
-test("lists unmarked snapshots across project IDs without including other events", (t) => {
+test("counts unmarked snapshots across project IDs without including other events", (t) => {
   const timestamp = subtractDays(asOf, 60);
   const fields = { mod_version: "1.0.0" };
   const run = runQueries(t, [
@@ -173,19 +173,19 @@ test("lists unmarked snapshots across project IDs without including other events
     { id: "string", uuid: "3", timestamp, fields, authorized: "true" },
     { id: "other", timestamp, fields, authorized: undefined, event: "other" },
   ]);
-  assert.deepEqual(run("unauthorized-snapshots").map(({ event_id, installation_id, authorized }) =>
-    [event_id, installation_id, authorized]), [
-    ["3", "string", '"true"'], ["2", "false", "false"], ["1", "legacy", null],
-  ]);
+  assert.deepEqual(run("unauthorized-snapshots"), [{ unauthorized_snapshots: 3 }]);
 });
 
 test("counts every unauthorized snapshot without a fixed SQL limit", (t) => {
   const run = runQueries(t, Array.from({ length: 1001 }, (_, index) => ({
     id: `unmarked-${index}`, timestamp: asOf, fields: {}, authorized: undefined,
   })));
-  const rows = run("unauthorized-snapshots");
-  assert.equal(rows.length, 1001);
-  assert.ok(rows.every(({ total_unauthorized_snapshots }) => total_unauthorized_snapshots === 1001));
+  assert.deepEqual(run("unauthorized-snapshots"), [{ unauthorized_snapshots: 1001 }]);
+});
+
+test("returns zero when there are no unauthorized snapshots", (t) => {
+  const run = runQueries(t, [{ id: "live", timestamp: asOf, fields: {}, authorized: true }]);
+  assert.deepEqual(run("unauthorized-snapshots"), [{ unauthorized_snapshots: 0 }]);
 });
 
 test("marks every history window partial when the project has no authorized reports", (t) => {

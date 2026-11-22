@@ -189,16 +189,9 @@ SELECT segment, installations
 FROM segments
 WHERE installations > 0
 ORDER BY installations DESC, segment`,
-    "unauthorized-snapshots": `SELECT timestamp AS received_at,
-  toString(uuid) AS event_id,
-  JSONExtractString(properties, 'project_id') AS project_id,
-  JSONExtractString(properties, 'installation_id') AS installation_id,
-  nullIf(${authorizedProperty}, '') AS authorized,
-  JSONExtractRaw(properties, 'fields') AS snapshot_fields,
-  count(*) OVER () AS total_unauthorized_snapshots
+    "unauthorized-snapshots": `SELECT count(*) AS unauthorized_snapshots
 FROM events
 WHERE event = 'telemetrika_snapshot'
-  AND ${authorizedProperty} != 'true'
-ORDER BY received_at DESC, event_id DESC`,
+  AND ${authorizedProperty} != 'true'`,
   };
 }
