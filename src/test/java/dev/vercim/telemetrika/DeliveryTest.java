@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @Timeout(15)
 class DeliveryTest {
-    private static final String PROJECT = "example";
+    private static final String PROJECT = "test";
     private static final URI ENDPOINT = URI.create("https://example.test/v1/snapshots");
     private static final URI OTHER_ENDPOINT = URI.create("https://other.test/v1/snapshots");
     private static final Duration DEFAULT_INTERVAL = Duration.ofDays(7);
@@ -102,7 +102,7 @@ class DeliveryTest {
     @Test
     void projectAndDirectoryTogetherIdentifyAnInstallation() {
         sendOnce(builder());
-        sendOnce(Telemetry.builder("other").endpoint(ENDPOINT).stateDirectory(stateDirectory).field("mode", () -> 1));
+        sendOnce(Telemetry.builder("test-2").endpoint(ENDPOINT).stateDirectory(stateDirectory).field("mode", () -> 1));
         sendOnce(builder().stateDirectory(stateDirectory.resolve("another-profile")));
 
         assertEquals(3, transport.posts.size());

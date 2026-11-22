@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RetryTest {
-    private static final String PROJECT = "retry-test";
+    private static final String PROJECT = "test";
     private static final URI ENDPOINT = URI.create("https://example.test/v1/snapshots");
     private static final Duration NORMAL_INTERVAL = Duration.ofHours(8);
     private static final Duration FIRST_PAUSE = Duration.ofMinutes(5);

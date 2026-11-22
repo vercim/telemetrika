@@ -2,7 +2,7 @@
 
 The Cloudflare Worker handles `POST /v1/snapshots` for Handycam (`handycam`). It accepts up to 4 KiB of UTF-8 JSON and requires a UUID v4. Client metadata includes `minecraft_version`, `mod_version`, and one of `fabric`, `forge` and `neoforge` as `loader`. A snapshot must report at least one field. Each field may be missing or explicitly `null`.
 
-Handycam schema 4 also reports `config_version`, `effects_enabled`, `master_intensity`, the Boolean `effect_flags` group and the numeric and enum `effect_settings` group. It sends camera settings from the loaded, migrated config. The collector reports `null` for numbers outside the accepted telemetry bounds of 0–1000 or 0–32 octaves. The receiver accepts earlier version-only snapshots and validates all reported settings against an explicit list of keys and types. See the [complete test snapshot](../fixtures/test-project-settings-v4.json).
+Handycam schema 4 also reports `config_version`, `effects_enabled`, `master_intensity`, the Boolean `effect_flags` group and the numeric and enum `effect_settings` group. It sends camera settings from the loaded, migrated config. The collector reports `null` for numbers outside the accepted telemetry bounds of 0–1000 or 0–32 octaves. The receiver accepts earlier version-only snapshots and validates all reported settings against an explicit list of keys and types. See the [complete test snapshot](test/test.json).
 
 The example Cloudflare binding limits requests to 60 per minute per source at each Cloudflare location. The Worker returns `429` with `Retry-After: 60` when that binding rejects a request. Reserve a unique rate-limit namespace in your Cloudflare account before deploying.
 
@@ -55,7 +55,7 @@ $pilotUrl = 'https://telemetrika-receiver-pilot.YOUR_SUBDOMAIN.workers.dev/v1/sn
 curl.exe -i -H 'Content-Type: application/json' --data-binary '{}' $pilotUrl
 ```
 
-Launch Handycam in a fresh test profile with `-Dhandycam.telemetry.endpoint=HTTPS_URL` and the game's standard JVM truststore. At the main menu it should send a snapshot. Confirm the new `telemetrika_snapshot` in PostHog and check the version and loader fields, schema 4 settings, and absence of IP and geolocation properties. Use the dashboard guide to generate the matching insights. [PostHog dashboard](../README.md#posthog-dashboard)
+Launch Handycam in a fresh test profile with `-Dhandycam.telemetry.endpoint=HTTPS_URL` and the game's standard JVM truststore. At the main menu it should send a snapshot. Confirm the new `telemetrika_snapshot` in PostHog and check the version and loader fields, schema 4 settings, and absence of IP and geolocation properties. [PostHog dashboard](#posthog-dashboard)
 
 ## Deploy the Handycam production receiver
 
@@ -69,17 +69,28 @@ Launch Handycam in a fresh test profile with `-Dhandycam.telemetry.endpoint=HTTP
    npx wrangler deploy --env production --secrets-file .dev.vars.production
    ```
 
-3. Append `/v1/snapshots` to the production Worker URL. From `worker`, send an empty request and the schema 4 fixture with `project_id` set to `handycam`. Expect `400` and `204`, respectively.
+3. Append `/v1/snapshots` to the production Worker URL. From `worker`, send an empty request and the schema 4 test snapshot with `project_id` set to `handycam`. Expect `400` and `204`, respectively.
 
    ```powershell
    $productionUrl = 'https://telemetrika-receiver-production.YOUR_SUBDOMAIN.workers.dev/v1/snapshots'
    curl.exe -i -H 'Content-Type: application/json' --data-binary '{}' $productionUrl
-   $snapshot = Get-Content -LiteralPath '../fixtures/test-project-settings-v4.json' -Raw | ConvertFrom-Json
+   $snapshot = Get-Content -LiteralPath 'test/test.json' -Raw | ConvertFrom-Json
    $snapshot.project_id = 'handycam'
    $snapshot | ConvertTo-Json -Depth 10 -Compress | curl.exe -i -H 'Content-Type: application/json' --data-binary '@-' $productionUrl
    ```
 
-4. Find the stored `telemetrika_snapshot` by the fixture's `installation_id` in the production PostHog project. Check the version fields, camera settings, timestamp and absence of `$ip` and `$geoip_*` properties. Generate the Handycam SQL insights in that project. [PostHog dashboard](../README.md#posthog-dashboard)
+4. Find the stored `telemetrika_snapshot` by the test snapshot's `installation_id` in the production PostHog project. Check the version fields, camera settings, timestamp and absence of `$ip` and `$geoip_*` properties. [PostHog dashboard](#posthog-dashboard)
 5. Set `HANDYCAM_TELEMETRY_ENDPOINT` in the Handycam GitHub repository's Actions variables to the verified HTTPS URL. The release workflow embeds this endpoint in each Handycam JAR.
 
 Production application logs record the status and reason for receiver and ingestion failures. Automatic invocation logs and traces are disabled because request traces can include geolocation. [Cloudflare trace attributes](https://developers.cloudflare.com/workers/observability/traces/spans-and-attributes/)
+
+## PostHog dashboard
+
+Run these commands from the repository root with Node.js 24.
+
+```sh
+node --test dashboard/queries.test.mjs
+node dashboard/build.mjs
+```
+
+Save the queries from `dashboard/build/` as SQL insights on the Handycam dashboard. Set the overview to Last 30 days. Activity history computes a rolling 30-day count and labels windows with insufficient history as `partial`.

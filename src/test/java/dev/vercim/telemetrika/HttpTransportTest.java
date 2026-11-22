@@ -68,12 +68,12 @@ class HttpTransportTest {
         assertEquals("POST", request.method());
         assertEquals(URI.create("/v1/snapshots"), request.path());
         assertEquals("application/json", request.contentType());
-        try (StateStore.Locked locked = new StateStore(stateDirectory, "local").tryOpen()) {
+        try (StateStore.Locked locked = new StateStore(stateDirectory, "test").tryOpen()) {
             StateStore.State state = locked.read();
             assertEquals(clock.instant(), state.lastSuccess());
             assertEquals(4, state.installationId().version());
             assertEquals("""
-                    {"project_id":"local","installation_id":"%s","fields":{"mode":"включён","value":0}}
+                    {"project_id":"test","installation_id":"%s","fields":{"mode":"включён","value":0}}
                     """.strip().formatted(state.installationId()), request.body());
         }
         // Check that the classes used at runtime came from the artifact, including on Java 17.
@@ -163,12 +163,12 @@ class HttpTransportTest {
             }
         }
 
-        try (StateStore.Locked locked = new StateStore(stateDirectory, "local").tryOpen()) {
+        try (StateStore.Locked locked = new StateStore(stateDirectory, "test").tryOpen()) {
             assertNull(locked.read().lastSuccess());
         }
     }
 
     private Telemetry.Builder builder(URI endpoint) {
-        return Telemetry.builder("local").endpoint(endpoint).stateDirectory(stateDirectory);
+        return Telemetry.builder("test").endpoint(endpoint).stateDirectory(stateDirectory);
     }
 }

@@ -62,12 +62,6 @@ publishing {
     }
 }
 
-tasks.processTestResources {
-    from("fixtures") {
-        into("fixtures")
-    }
-}
-
 // Exercise the same library artifact that an application will embed.
 val packagedTestClasspath = sourceSets.test.get().output +
     configurations.testRuntimeClasspath.get() + files(tasks.jar)

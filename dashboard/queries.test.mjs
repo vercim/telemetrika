@@ -6,7 +6,7 @@ import { calendarQuery, dashboardQueries, experimentalFeatureEntries } from "./q
 const asOf = "2026-06-01T10:00:00.000Z";
 const midnight = (timestamp) => `${timestamp.slice(0, 10)}T00:00:00.000Z`;
 const subtractDays = (timestamp, days) => new Date(Date.parse(timestamp) - days * 86_400_000).toISOString();
-const queries = dashboardQueries();
+const queries = dashboardQueries("test");
 
 function jsonType(value) {
   if (value === null || value === undefined) return "Null";
@@ -22,7 +22,7 @@ function runQueries(t, rows) {
     CREATE TABLE utc_cuts (cut_at TEXT);`);
   const addEvent = db.prepare("INSERT INTO events VALUES (?, ?, ?, ?)");
   for (const [index, row] of rows.entries()) {
-    const { timestamp, id, fields, event = "telemetrika_snapshot", projectId = "handycam", uuid = `${index}` } = row;
+    const { timestamp, id, fields, event = "telemetrika_snapshot", projectId = "test", uuid = `${index}` } = row;
     addEvent.run(event, timestamp, uuid, JSON.stringify({ project_id: projectId, installation_id: id, fields }));
   }
   const addCut = db.prepare("INSERT INTO utc_cuts VALUES (?)");
@@ -80,7 +80,7 @@ test("uses the last complete snapshot for each installation and keeps settings s
     { id: "tie", timestamp: asOf, uuid: "tie-a", fields: { minecraft_version: "older-tie" } },
     { id: "null", timestamp: asOf, fields: { minecraft_version: null, loader: null, mod_version: null } },
     { id: "future", timestamp: "2026-06-01T10:00:00.001Z", fields: { minecraft_version: "future" } },
-    { id: "other-project", timestamp: asOf, projectId: "ticks", fields: { minecraft_version: "other" } },
+    { id: "other-project", timestamp: asOf, projectId: "test-2", fields: { minecraft_version: "other" } },
     { id: "other-event", timestamp: asOf, event: "other", fields: { minecraft_version: "other" } },
     { id: "", timestamp: asOf, fields: { minecraft_version: "no-id" } },
   ]);

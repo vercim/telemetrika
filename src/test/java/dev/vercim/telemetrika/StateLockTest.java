@@ -39,7 +39,7 @@ class StateLockTest {
             var worker = new TestWorker(clock);
             var transport = new RecordingTransport();
             var reads = new AtomicInteger();
-            try (Telemetry telemetry = Telemetry.builder("locked")
+            try (Telemetry telemetry = Telemetry.builder("test")
                     .endpoint(URI.create("https://example.test/snapshots"))
                     .stateDirectory(stateDirectory)
                     .field("value", reads::incrementAndGet)
@@ -81,7 +81,7 @@ class StateLockTest {
 
 final class FileLockProcess {
     public static void main(String[] args) throws IOException {
-        try (var locked = new StateStore(Path.of(args[0]), "locked").tryOpen()) {
+        try (var locked = new StateStore(Path.of(args[0]), "test").tryOpen()) {
             if (locked == null) {
                 throw new IllegalStateException("Could not take the file lock");
             }

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { createTestRuntime } from "./runtime.mjs";
 
-const snapshot = JSON.parse(await readFile(new URL("../../fixtures/test-project-v1.json", import.meta.url), "utf8"));
+const snapshot = JSON.parse(await readFile(new URL("../../src/test/resources/test.json", import.meta.url), "utf8"));
 snapshot.project_id = "handycam";
 const fixture = JSON.stringify(snapshot);
 

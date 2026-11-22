@@ -119,7 +119,8 @@ public final class Telemetry implements AutoCloseable {
         private static boolean isHttpsEndpoint(URI endpoint) {
             if (endpoint == null || !"https".equalsIgnoreCase(endpoint.getScheme())
                     || endpoint.getHost() == null || endpoint.getRawUserInfo() != null
-                    || endpoint.getRawFragment() != null) {
+                    || endpoint.getRawFragment() != null
+                    || !StandardCharsets.UTF_8.newEncoder().canEncode(endpoint.toString())) {
                 return false;
             }
             int port = endpoint.getPort();

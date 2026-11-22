@@ -1,10 +1,10 @@
 # Telemetrika
 
-Telemetrika is a Java library that sends snapshots of registered fields over HTTPS. The core supports Java 17 and newer and has no runtime dependencies.
+Telemetrika takes snapshots of values you register and sends them over HTTPS. It runs on Java 17 and newer without runtime dependencies.
 
-## Use in a Java application
+## Install
 
-Resolve the package from the GitHub Packages Maven registry for `vercim/telemetrika-lib`. Replace `<version>` with a published version.
+Add the GitHub Packages registry and dependency to `build.gradle.kts`.
 
 ```kotlin
 repositories {
@@ -17,67 +17,37 @@ repositories {
 }
 
 dependencies {
-    implementation("dev.vercim.telemetrika:telemetrika:<version>")
+    implementation("dev.vercim.telemetrika:telemetrika:0.1.0")
 }
 ```
 
-For local builds, set `githubPackagesUsername` and `githubPackagesPassword` in `~/.gradle/gradle.properties` to your GitHub login and a personal access token (classic) with `read:packages` from an account with access to `vercim/telemetrika-lib`. CI in another repository can pass these credentials as `ORG_GRADLE_PROJECT_githubPackagesUsername` and `ORG_GRADLE_PROJECT_githubPackagesPassword`. [GitHub Packages authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-gradle-registry#authenticating-to-github-packages)
+Set `githubPackagesUsername` and `githubPackagesPassword` in `~/.gradle/gradle.properties`. Use your GitHub username and a [classic token with `read:packages`](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-gradle-registry#authenticating-to-github-packages) from an account with access to this repository.
 
-Register the values after the application loads its settings, then start the client.
+## Use
+
+Start the client after your app loads its settings.
 
 ```java
 import dev.vercim.telemetrika.Telemetry;
 import java.net.URI;
 import java.nio.file.Path;
 
-Telemetry telemetry = Telemetry.builder("example")
+var telemetry = Telemetry.builder("my-app")
     .endpoint(URI.create("https://telemetry.example.com/v1/snapshots"))
     .stateDirectory(Path.of("config"))
-    .enabled(settings::isTelemetryEnabled)
-    .field("mode", settings::currentMode)
-    .group("experimental_features", features -> features
-        .field("feature_a", settings::isFeatureAEnabled))
+    .enabled(settings::telemetryEnabled)
+    .field("mode", settings::mode)
     .build();
 
 telemetry.start();
-// Call telemetry.close() when the application shuts down.
 ```
 
-The default interval is seven days from the last successful response. A field can take a predicate as its third argument. The client skips that field if its predicate returns false or throws. An allowed field whose value is unavailable is sent as JSON `null`. The client checks disabled telemetry, empty snapshots, and temporarily unavailable state again after one minute.
+Call `telemetry.close()` on shutdown. The default interval is seven days from the last successful response. Pass `.collectionExecutor(executor)` if field values must be read on your app thread.
 
-Use `.collectionExecutor(executor)` if the field predicates and suppliers must run on an application thread. The optional `.enabled(...)` predicate can run on both the worker and the collection executor, so it must be thread safe. Without it the client treats telemetry as enabled. A closed client cannot be restarted. Build a new client with the same project ID and state directory to keep the installation ID and schedule.
+The endpoint receives a JSON POST with `project_id`, `installation_id`, and `fields`. The [receiver guide](worker/README.md) shows the Handycam setup.
 
-## Build and verify
+## Build
 
-Run these commands in PowerShell with a JDK installed. JDK 25 is recommended for building. On Linux and macOS use `sh ./gradlew` in place of `.\gradlew.bat`.
+Run `./gradlew build`, or `.\gradlew.bat build` on Windows, to build and test the JAR.
 
-```powershell
-.\gradlew.bat build
-.\gradlew.bat test -PtestJava=17
-.\gradlew.bat test -PtestJava=25
-```
-
-The library is written to `build/libs/telemetrika-0.1.0.jar`. The tests run against that JAR. Install both JDKs locally to run the tests on both versions.
-
-## Publish to GitHub Packages
-
-1. Set the release version in `gradle.properties` and commit the change.
-2. Push a new `v<version>` tag for that commit. The workflow tests the JAR on Java 17 and 25 and publishes it to the Maven registry for `vercim/telemetrika-lib` using its built-in `GITHUB_TOKEN` with `packages: write`. [Publishing Java packages with Gradle](https://docs.github.com/en/actions/tutorials/publish-packages/publish-java-packages-with-gradle#publishing-packages-to-github-packages)
-3. Check that the version appears in the repository's GitHub Packages.
-
-## Cloudflare Worker
-
-The [Worker guide](worker/README.md) covers automated checks and production deployment with a separate PostHog project.
-
-## PostHog dashboard
-
-Generate the Handycam insights from the repository root with Node.js 24.
-
-```powershell
-node dashboard/build.mjs
-node --test dashboard/queries.test.mjs
-```
-
-The queries are written to `dashboard/build/`. They cover installation counts and history, distributions by Minecraft version, loader and mod version, overall intensity, and experimental features.
-
-Save the SQL queries as insights on the Handycam dashboard. Set the date range to the last 30 days for the overview to show the usual active installation window. The history query counts installs in the 30 days ending at each point and labels windows with insufficient stored history as `partial`.
+Found a bug? [Open an issue](https://github.com/vercim/telemetrika-lib/issues).

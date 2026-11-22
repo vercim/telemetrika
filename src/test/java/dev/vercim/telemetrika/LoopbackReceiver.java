@@ -54,7 +54,7 @@ final class LoopbackReceiver implements AutoCloseable {
         // The bundled key and certificate only exist on the test classpath.
         char[] password = "loopback".toCharArray();
         KeyStore store = KeyStore.getInstance("PKCS12");
-        try (InputStream input = LoopbackReceiver.class.getResourceAsStream("/loopback.p12")) {
+        try (InputStream input = LoopbackReceiver.class.getResourceAsStream("/test.p12")) {
             if (input == null) {
                 throw new IOException("Missing loopback TLS fixture");
             }

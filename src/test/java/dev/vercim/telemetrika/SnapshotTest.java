@@ -60,7 +60,7 @@ class SnapshotTest {
         assertEquals(4, post.installationId().version());
         assertEquals(2, post.installationId().variant());
         assertEquals("""
-                {"project_id":"example","installation_id":"%s","fields":{"mode":"строка \\"quoted\\"\\\\\\n\\t\\u0001 \\ud83d\\ude80","byte":0,"short":-7,"int":12,"long":9223372036854775807,"float":1.5,"double":-0.25,"nan":null,"infinity":null,"object":null,"features":{"a":true,"b":false,"c":null}}}
+                {"project_id":"test","installation_id":"%s","fields":{"mode":"строка \\"quoted\\"\\\\\\n\\t\\u0001 \\ud83d\\ude80","byte":0,"short":-7,"int":12,"long":9223372036854775807,"float":1.5,"double":-0.25,"nan":null,"infinity":null,"object":null,"features":{"a":true,"b":false,"c":null}}}
                 """.strip().formatted(post.installationId()), post.json());
     }
 
@@ -87,7 +87,7 @@ class SnapshotTest {
             telemetry.start();
             worker.runReady();
             assertTrue(transport.posts.isEmpty());
-            try (StateStore.Locked locked = new StateStore(stateDirectory, "example").tryOpen()) {
+            try (StateStore.Locked locked = new StateStore(stateDirectory, "test").tryOpen()) {
                 assertNull(locked.read());
             }
             available.set(true);
@@ -147,6 +147,12 @@ class SnapshotTest {
     }
 
     @Test
+    void rejectsMalformedUnicodeInEndpoint() {
+        URI endpoint = URI.create("https://example.test/" + '\ud800');
+        assertThrows(IllegalArgumentException.class, () -> builder().endpoint(endpoint).build());
+    }
+
+    @Test
     void validatesRequiredSettingsAndPositiveIntervals() {
         assertThrows(IllegalArgumentException.class, () -> Telemetry.builder(" ").build());
         assertThrows(IllegalArgumentException.class, () -> builder().endpoint(null).build());
@@ -156,7 +162,7 @@ class SnapshotTest {
     }
 
     private Telemetry.Builder builder() {
-        return Telemetry.builder("example").endpoint(URI.create("https://example.test/v1/snapshots"))
+        return Telemetry.builder("test").endpoint(URI.create("https://example.test/v1/snapshots"))
                 .stateDirectory(stateDirectory);
     }
 
