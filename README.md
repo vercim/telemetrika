@@ -48,6 +48,6 @@ The endpoint receives a JSON POST with `project_id`, `installation_id`, and `fie
 
 ## Build
 
-Run `./gradlew build`, or `.\gradlew.bat build` on Windows, to build and test the JAR.
+Run `./gradlew build`, or `.\gradlew.bat build` on Windows, to build and test the JAR. [Development workflow](docs/WORKFLOW.md)
 
 Found a bug? [Open an issue](https://github.com/vercim/telemetrika-lib/issues).
