@@ -40,7 +40,7 @@ function runQueries(t, rows) {
   jsonFunction("JSONType", jsonType);
 
   // Translate ClickHouse array expansion to SQLite.
-  const sqliteFeatures = `SELECT installation_id, config_version, entry.key AS feature,
+  const sqliteFeatures = `SELECT installation_id, entry.key AS feature,
       entry.json -> entry.fullkey AS value
     FROM configured
     CROSS JOIN json_each(nullIf(JSONExtractRaw(snapshot_fields, 'experimental_features'), '')) AS entry`;
@@ -60,15 +60,10 @@ test("groups installations by reported experimental feature states", (t) => {
     { id: "c", timestamp: asOf, fields: { config_version: 4, experimental_features: { pan: false, sway: null } } },
     { id: "d", timestamp: asOf, fields: { config_version: 4, effect_flags: { idle_enabled: true } } },
   ]);
-  assert.deepEqual(run("feature-flags"), [
-    { experimental_state: "All disabled", installations: 1 },
-    { experimental_state: "At least one enabled", installations: 1 },
-  ]);
   assert.deepEqual(run("experimental-features"), [
-    { config_version: 4, feature: "pan", value: "false", installations: 2 },
-    { config_version: 4, feature: "pan", value: "true", installations: 1 },
-    { config_version: 4, feature: "sway", value: "false", installations: 1 },
-    { config_version: 4, feature: "sway", value: "true", installations: 1 },
+    { segment: "All disabled", installations: 1 },
+    { segment: "pan", installations: 1 },
+    { segment: "sway", installations: 1 },
   ]);
 });
 
@@ -97,8 +92,8 @@ test("uses the last complete snapshot for each installation and keeps settings s
   ]);
   assert.deepEqual(run("loaders"), [{ loader: "fabric", installations: 2 }, { loader: "forge", installations: 1 }]);
   assert.deepEqual(run("mod-versions"), [{ mod_version: "2.0", installations: 2 }, { mod_version: "2.1", installations: 2 }]);
-  assert.deepEqual(run("feature-flags"), [
-    { experimental_state: "At least one enabled", installations: 1 },
+  assert.deepEqual(run("experimental-features"), [
+    { segment: "pan", installations: 1 },
   ]);
   assert.deepEqual(run("master-intensity"), [
     { mod_version: "2.0", master_intensity: 1.2, installations: 1 },
@@ -132,6 +127,6 @@ test("marks every history window partial when the project has no stored reports"
   const history = run("active-history");
   assert.equal(history.length, 90);
   assert.ok(history.every(({ window_coverage, active_installations }) => window_coverage === "partial" && active_installations === 0));
-  assert.deepEqual(run("feature-flags"), []);
+  assert.deepEqual(run("experimental-features"), []);
   assert.deepEqual(run("master-intensity"), []);
 });

@@ -30,11 +30,11 @@ export const calendarQuery = `SELECT greatest(range_start, CASE ${historyInterva
     WHERE range_start <= range_end
   ) AS buckets`;
 
-export const experimentalFeatureEntries = `SELECT installation_id, config_version,
+export const experimentalFeatureEntries = `SELECT installation_id,
     tupleElement(entry, 1) AS feature,
     tupleElement(entry, 2) AS value
   FROM (
-    SELECT installation_id, config_version,
+    SELECT installation_id,
       arrayJoin(JSONExtractKeysAndValuesRaw(snapshot_fields, 'experimental_features')) AS entry
     FROM configured
   ) AS feature_entries`;
@@ -132,22 +132,6 @@ SELECT calendar.cut_at AS as_of_utc, ${coverageLabel},
 FROM calendar LEFT JOIN daily ON calendar.cut_at = daily.cut_at
 CROSS JOIN coverage
 ORDER BY as_of_utc`,
-    "feature-flags": `${settings}, feature_values AS (
-  ${experimentalFeatureEntries}
-), installation_states AS (
-  SELECT installation_id,
-    CASE
-      WHEN max(CASE WHEN value = 'true' THEN 1 ELSE 0 END) = 1 THEN 'At least one enabled'
-      WHEN min(CASE WHEN value = 'false' THEN 1 ELSE 0 END) = 1 THEN 'All disabled'
-    END AS experimental_state
-  FROM feature_values
-  GROUP BY installation_id
-)
-SELECT experimental_state, count(*) AS installations
-FROM installation_states
-WHERE experimental_state IS NOT NULL
-GROUP BY experimental_state
-ORDER BY installations DESC, experimental_state`,
     "master-intensity": `${settings}, intensity_samples AS (
   SELECT nullIf(JSONExtractString(snapshot_fields, 'mod_version'), '') AS mod_version,
     JSONExtractFloat(snapshot_fields, 'master_intensity') AS master_intensity
@@ -162,11 +146,23 @@ ORDER BY mod_version, master_intensity
 LIMIT 1000`,
     "experimental-features": `${settings}, feature_values AS (
   ${experimentalFeatureEntries}
+), segments AS (
+  SELECT feature AS segment, count(DISTINCT installation_id) AS installations
+  FROM feature_values
+  WHERE value = 'true'
+  GROUP BY feature
+  UNION ALL
+  SELECT 'All disabled' AS segment, count(*) AS installations
+  FROM (
+    SELECT installation_id
+    FROM feature_values
+    GROUP BY installation_id
+    HAVING min(CASE WHEN value = 'false' THEN 1 ELSE 0 END) = 1
+  ) AS disabled_installations
 )
-SELECT config_version, feature, value, count(*) AS installations
-FROM feature_values
-WHERE value IN ('true', 'false')
-GROUP BY config_version, feature, value
-ORDER BY config_version, feature, value`,
+SELECT segment, installations
+FROM segments
+WHERE installations > 0
+ORDER BY installations DESC, segment`,
   };
 }
