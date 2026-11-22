@@ -14,8 +14,6 @@ const snapshotPropertyBindings = `properties.project_id AS 'project_id',
       properties.fields.loader AS 'fields.loader',
       properties.fields.mod_version AS 'fields.mod_version',
       properties.fields.config_version AS 'fields.config_version',
-      properties.fields.effects_enabled AS 'fields.effects_enabled',
-      properties.fields.master_intensity AS 'fields.master_intensity',
       properties.fields.settings.master_intensity AS 'fields.settings.master_intensity',
       properties.$geoip_disable AS '$geoip_disable'`;
 export const snapshotFilters = `{filters(
@@ -158,7 +156,7 @@ CROSS JOIN coverage
 ORDER BY as_of_utc`,
     "master-intensity": `${settings}, intensity_sources AS (
   SELECT config_version,
-    coalesce(nullIf(JSONExtractRaw(snapshot_fields, 'settings'), ''), snapshot_fields) AS reported_settings
+    JSONExtractRaw(snapshot_fields, 'settings') AS reported_settings
   FROM configured
 )
 SELECT config_version,
@@ -171,7 +169,7 @@ ORDER BY config_version`,
   ${experimentalFeatureEntries}
 ), feature_values AS (
   SELECT installation_id, feature,
-    CASE WHEN value IN ('true', 'false') THEN value ELSE JSONExtractRaw(value, 'enabled') END AS enabled
+    JSONExtractRaw(value, 'enabled') AS enabled
   FROM reported_features
 ), segments AS (
   SELECT feature AS segment, count(DISTINCT installation_id) AS installations

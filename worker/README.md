@@ -100,8 +100,8 @@ node dashboard/build.mjs
 
 Save the queries from `dashboard/build/` as SQL insights on the Handycam dashboard. Set the overview to Last 30 days. Overview reports select the latest snapshot per installation after applying PostHog's date and property filters. Use the bound keys such as `project_id`, `installation_id`, `fields.loader`, `fields.minecraft_version`, and `fields.mod_version`. PostHog reports an error if an active filter has no binding.
 
-Master intensity shows one average per `config_version`. Each installation with a numeric intensity contributes one value from its latest matching snapshot. The report reads `settings.master_intensity` and falls back to the legacy top-level key for snapshots without `settings`.
+Master intensity averages `settings.master_intensity` by `config_version`. Each installation with a numeric intensity contributes one value from its latest matching snapshot.
 
-Experimental features uses each feature's `enabled` flag or its legacy Boolean value. The `All disabled` segment counts installations whose reported experimental features are all explicitly disabled.
+Experimental features reads the `enabled` field in each feature object. The `All disabled` segment counts installations whose reported experimental features are all explicitly disabled.
 
 Activity history uses a bounded date range to place points at the selected interval. It applies the bound event property filters to each rolling 30-day window, including snapshots before the selected start date. Coverage uses the first authorized snapshot regardless of the property filters. Windows with insufficient history are labeled `partial`. Use a bounded date range such as Last 30 days for this tile when the dashboard uses All time.

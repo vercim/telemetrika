@@ -74,9 +74,9 @@ test("groups installations by reported experimental feature states", (t) => {
     { id: "g", timestamp: asOf, fields: { config_version: 4, experimental_features: { walk_bob: true } } },
   ]);
   assert.deepEqual(run("experimental-features"), [
-    { segment: "All disabled", installations: 2 },
-    { segment: "walk_bob", installations: 2 },
+    { segment: "All disabled", installations: 1 },
     { segment: "bow_draw_tilt", installations: 1 },
+    { segment: "walk_bob", installations: 1 },
   ]);
 });
 
@@ -84,12 +84,12 @@ test("uses the last complete snapshot for each installation and keeps settings s
   const run = runQueries(t, [
     { id: "updated", timestamp: "2026-05-20T00:00:00.000Z", fields: { minecraft_version: "1.21.4", mod_version: "2.0", config_version: 3, effects_enabled: true, master_intensity: 1.4 } },
     { id: "updated", timestamp: "2026-05-30T00:00:00.000Z", fields: { minecraft_version: "1.21.10", loader: "fabric", mod_version: "2.1", config_version: 4, master_intensity: 9, settings: { master_intensity: 0 }, experimental_features: { pan: null, sway: false } } },
-    { id: "steady", timestamp: "2026-05-28T00:00:00.000Z", fields: { minecraft_version: "1.21.4", loader: "forge", mod_version: "2.0", config_version: 4, effects_enabled: true, master_intensity: 1.2, experimental_features: { pan: true, sway: "true" } } },
+    { id: "steady", timestamp: "2026-05-28T00:00:00.000Z", fields: { minecraft_version: "1.21.4", loader: "forge", mod_version: "2.0", config_version: 4, settings: { master_intensity: 1.2 }, experimental_features: { walk_bob: { enabled: true }, bow_draw_tilt: { enabled: "true" } } } },
     { id: "hidden", timestamp: "2026-05-20T00:00:00.000Z", fields: { minecraft_version: "26.3", loader: "neoforge", mod_version: "hidden", config_version: 4, effects_enabled: true, master_intensity: 1.5 } },
-    { id: "hidden", timestamp: "2026-05-29T00:00:00.000Z", fields: { minecraft_version: null, mod_version: null, config_version: 4, effects_enabled: null, master_intensity: null } },
+    { id: "hidden", timestamp: "2026-05-29T00:00:00.000Z", fields: { minecraft_version: null, mod_version: null, config_version: 4, master_intensity: 9 } },
     { id: "expired", timestamp: subtractDays(asOf, 30), fields: { minecraft_version: "expired" } },
-    { id: "unknown-schema", timestamp: asOf, fields: { minecraft_version: "custom", mod_version: "2.0", config_version: "4", effects_enabled: true, master_intensity: 9 } },
-    { id: "tie", timestamp: asOf, uuid: "tie-b", fields: { minecraft_version: "1.21.10", loader: "fabric", mod_version: "2.1", config_version: 3, effects_enabled: false, master_intensity: 2 } },
+    { id: "unknown-schema", timestamp: asOf, fields: { minecraft_version: "custom", mod_version: "2.0", config_version: "4", settings: { master_intensity: 9 } } },
+    { id: "tie", timestamp: asOf, uuid: "tie-b", fields: { minecraft_version: "1.21.10", loader: "fabric", mod_version: "2.1", config_version: 3, settings: { master_intensity: 2 } } },
     { id: "tie", timestamp: asOf, uuid: "tie-a", fields: { minecraft_version: "older-tie" } },
     { id: "null", timestamp: asOf, fields: { minecraft_version: null, loader: null, mod_version: null } },
     { id: "future", timestamp: "2026-06-01T10:00:00.001Z", fields: { minecraft_version: "future" } },
@@ -106,7 +106,7 @@ test("uses the last complete snapshot for each installation and keeps settings s
   assert.deepEqual(run("loaders"), [{ loader: "fabric", installations: 2 }, { loader: "forge", installations: 1 }]);
   assert.deepEqual(run("mod-versions"), [{ mod_version: "2.0", installations: 2 }, { mod_version: "2.1", installations: 2 }]);
   assert.deepEqual(run("experimental-features"), [
-    { segment: "pan", installations: 1 },
+    { segment: "walk_bob", installations: 1 },
   ]);
   assert.deepEqual(run("master-intensity"), [
     { config_version: 3, average_master_intensity: 2 },
