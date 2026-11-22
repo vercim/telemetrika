@@ -62,6 +62,17 @@ The receiver prints its loopback HTTPS URL and each received JSON report. Keep i
 
 The [Worker guide](worker/README.md) covers local checks, an HTTPS pilot using HandyCam and a local substitute for PostHog, and configuration for a PostHog test project.
 
-## PostHog dashboard
+## PostHog dashboards
 
-The [dashboard guide](dashboard/README.md) covers the SQL insights for the three sections and the local acceptance tests.
+Generate the insights from the repository root with Node.js 24.
+
+```powershell
+node dashboard/build.mjs
+node dashboard/build.mjs dragit
+node dashboard/build.mjs ticks
+node --test dashboard/queries.test.mjs
+```
+
+HandyCam queries are written to `dashboard/build/`. Drag It! and Ticks queries are written to `dashboard/build/dragit/` and `dashboard/build/ticks/`. Each set includes an installation count, a history chart, and distributions by Minecraft version, loader and mod version. HandyCam also has queries for intensity and experimental features.
+
+Save the SQL queries as insights on the dashboard for the corresponding mod. Set the date range to the last 30 days for the overview to show the usual active installation window. The history query counts installs in the 30 days ending at each point and labels windows with insufficient stored history as `partial`.
