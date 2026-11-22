@@ -21,7 +21,7 @@ export const calendarQuery = `SELECT greatest(range_start, CASE ${historyInterva
   END) AS cut_at
   FROM (
     SELECT range_start, first_bucket,
-      arrayJoin(range(toUInt32(greatest(0, dateDiff(${historyInterval}, first_bucket, range_end, 'UTC') + 1)))) AS bucket_index
+      arrayJoin(range(toInt(greatest(0, dateDiff(${historyInterval}, first_bucket, range_end, 'UTC') + 1)))) AS bucket_index
     FROM (
       SELECT {filters.dateRange.from} AS range_start,
         least(now(), {filters.dateRange.to}) AS range_end,
