@@ -149,16 +149,18 @@ WHERE experimental_state IS NOT NULL
 GROUP BY experimental_state
 ORDER BY installations DESC, experimental_state`,
     "master-intensity": `${settings}, intensity_samples AS (
-  SELECT config_version, JSONExtractFloat(snapshot_fields, 'master_intensity') AS master_intensity
+  SELECT nullIf(JSONExtractString(snapshot_fields, 'mod_version'), '') AS mod_version,
+    JSONExtractFloat(snapshot_fields, 'master_intensity') AS master_intensity
   FROM configured
   WHERE JSONType(snapshot_fields, 'master_intensity') IN ('Int64', 'UInt64', 'Double')
 )
-SELECT config_version, master_intensity, count(*) AS installations
+SELECT mod_version, master_intensity, count(*) AS installations
 FROM intensity_samples
-GROUP BY config_version, master_intensity
-ORDER BY config_version, master_intensity
+WHERE mod_version IS NOT NULL
+GROUP BY mod_version, master_intensity
+ORDER BY mod_version, master_intensity
 LIMIT 1000`,
-    "effect-settings": `${settings}, feature_values AS (
+    "experimental-features": `${settings}, feature_values AS (
   ${experimentalFeatureEntries}
 )
 SELECT config_version, feature, value, count(*) AS installations

@@ -64,7 +64,7 @@ test("groups installations by reported experimental feature states", (t) => {
     { experimental_state: "All disabled", installations: 1 },
     { experimental_state: "At least one enabled", installations: 1 },
   ]);
-  assert.deepEqual(run("effect-settings"), [
+  assert.deepEqual(run("experimental-features"), [
     { config_version: 4, feature: "pan", value: "false", installations: 2 },
     { config_version: 4, feature: "pan", value: "true", installations: 1 },
     { config_version: 4, feature: "sway", value: "false", installations: 1 },
@@ -101,9 +101,9 @@ test("uses the last complete snapshot for each installation and keeps settings s
     { experimental_state: "At least one enabled", installations: 1 },
   ]);
   assert.deepEqual(run("master-intensity"), [
-    { config_version: 3, master_intensity: 2, installations: 1 },
-    { config_version: 4, master_intensity: 0, installations: 1 },
-    { config_version: 4, master_intensity: 1.2, installations: 1 },
+    { mod_version: "2.0", master_intensity: 1.2, installations: 1 },
+    { mod_version: "2.1", master_intensity: 0, installations: 1 },
+    { mod_version: "2.1", master_intensity: 2, installations: 1 },
   ]);
 });
 
