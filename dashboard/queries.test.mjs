@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { calendarQuery, dashboardQueries, experimentalFlagsQuery } from "./queries.mjs";
+import { calendarQuery, dashboardQueries, snapshotGroupEntries, snapshotSettingGroups } from "./queries.mjs";
 
 const asOf = "2026-06-01T10:00:00.000Z";
 const midnight = (timestamp) => `${timestamp.slice(0, 10)}T00:00:00.000Z`;
@@ -11,7 +11,7 @@ const queries = dashboardQueries();
 function jsonType(value) {
   if (value === null || value === undefined) return "Null";
   if (typeof value !== "number") return typeof value;
-  if (!Number.isInteger(value)) return "Float64";
+  if (!Number.isInteger(value)) return "Double";
   return value < 0 ? "Int64" : "UInt64";
 }
 
@@ -40,15 +40,31 @@ function runQueries(t, rows) {
   jsonFunction("JSONType", jsonType);
 
   // Translate only ClickHouse's array expansion to SQLite table functions.
-  const sqliteExperimental = `SELECT config_version,
-      'experimental_features.' || entry.key AS feature,
-      CASE WHEN entry.type IN ('true', 'false') THEN entry.type END AS flag_value
+  const sqliteGroup = (group) => `SELECT config_version,
+      '${group}.' || entry.key AS setting,
+      entry.json -> entry.fullkey AS value
     FROM configured
-    CROSS JOIN json_each(nullIf(JSONExtractRaw(snapshot_fields, 'experimental_features'), '')) AS entry`;
-  return (key) => db.prepare(queries[key]
-    .replace(calendarQuery, "SELECT cut_at FROM utc_cuts")
-    .replace(experimentalFlagsQuery, sqliteExperimental)).all().map((row) => ({ ...row }));
+    CROSS JOIN json_each(nullIf(JSONExtractRaw(snapshot_fields, '${group}'), '')) AS entry`;
+  return (key) => {
+    let query = queries[key].replace(calendarQuery, "SELECT cut_at FROM utc_cuts");
+    for (const group of snapshotSettingGroups) query = query.replace(snapshotGroupEntries(group), sqliteGroup(group));
+    return db.prepare(query).all().map((row) => ({ ...row }));
+  };
 }
+
+test("reports HandyCam effect settings and counts explicit false flags", (t) => {
+  const run = runQueries(t, [
+    { id: "a", timestamp: asOf, fields: { config_version: 4, effect_flags: { idle_enabled: false }, effect_settings: { camera_sway_mode: "lead", idle_intensity: 0 } } },
+    { id: "b", timestamp: asOf, fields: { config_version: 4, effect_flags: { idle_enabled: null }, effect_settings: { camera_sway_mode: "lead", idle_intensity: null } } },
+  ]);
+  assert.deepEqual(run("feature-flags"), [
+    { config_version: 4, feature: "effect_flags.idle_enabled", enabled: 0, disabled: 1, reporting_installations: 1, enabled_percent: 0 },
+  ]);
+  assert.deepEqual(run("effect-settings"), [
+    { config_version: 4, setting: "effect_settings.camera_sway_mode", value: '"lead"', installations: 2 },
+    { config_version: 4, setting: "effect_settings.idle_intensity", value: "0", installations: 1 },
+  ]);
+});
 
 test("uses the last complete snapshot for each installation and keeps settings separated by schema", (t) => {
   const run = runQueries(t, [

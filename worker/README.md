@@ -1,6 +1,8 @@
 # Telemetrika receiver
 
-The Cloudflare Worker handles `POST /v1/snapshots` for `handycam`. It accepts up to 4 KiB of UTF-8 JSON and checks the required UUID v4 and the three pilot field names. Reported versions are bounded strings and `loader` is one of `fabric`, `forge` and `neoforge`. A snapshot must report at least one field. Each field may be missing or explicitly `null`.
+The Cloudflare Worker handles `POST /v1/snapshots` for `handycam`. It accepts up to 4 KiB of UTF-8 JSON and requires a UUID v4. Client metadata includes `minecraft_version`, `mod_version`, and one of `fabric`, `forge` and `neoforge` as `loader`. A snapshot must report at least one field. Each field may be missing or explicitly `null`.
+
+HandyCam schema 4 also reports `config_version`, `effects_enabled`, `master_intensity`, the Boolean `effect_flags` group and the numeric and enum `effect_settings` group. It sends camera settings from the loaded, migrated config. The collector reports `null` for numbers outside the accepted telemetry bounds of 0–1000 or 0–32 octaves. The receiver accepts earlier version-only snapshots and validates all reported settings against an explicit list of keys and types. See the [complete example](../fixtures/handycam-settings-v4.json).
 
 The example Cloudflare binding limits requests to 60 per minute per source at each Cloudflare location. The Worker returns `429` with `Retry-After: 60` when that binding rejects a request. Reserve a unique rate-limit namespace in your Cloudflare account before deploying.
 
@@ -50,7 +52,7 @@ The fixture should get `204` and print the three pilot fields. For the game chec
 -Djavax.net.ssl.trustStorePassword=changeit
 ```
 
-The main menu should trigger one `handycam` snapshot. Repeat with a separate clean profile and `"telemetryEnabled": false` in `config/handycam.json`. Expect no new snapshot and no `config/telemetrika` state. Use separate profiles because a successful upload schedules the next report seven days later.
+The main menu should trigger one `handycam` snapshot. Updated clients include the settings from schema 4 in that snapshot. Repeat with a separate clean profile and `"telemetryEnabled": false` in `config/handycam.json`. Expect no new snapshot and no `config/telemetrika` state. Use separate profiles because a successful upload schedules the next report seven days later.
 
 For `runActiveClient`, set the JVM arguments in the same PowerShell terminal that launches Gradle. Build the core with `gradlew jar` first. Run the following from the HandyCam pilot checkout with `$pilotUrl` and `$pilotTrust` set as above.
 
@@ -93,4 +95,4 @@ $pilotUrl = 'https://telemetrika-receiver-pilot.YOUR_SUBDOMAIN.workers.dev/v1/sn
 curl.exe -i -H 'Content-Type: application/json' --data-binary '{}' $pilotUrl
 ```
 
-Launch HandyCam in a fresh test profile with `-Dhandycam.telemetry.endpoint=HTTPS_URL` and the game's standard JVM truststore. At the main menu it should send a snapshot. Confirm the new `telemetrika_snapshot` in PostHog and verify the three version and loader fields and the absence of IP and geolocation properties.
+Launch HandyCam in a fresh test profile with `-Dhandycam.telemetry.endpoint=HTTPS_URL` and the game's standard JVM truststore. At the main menu it should send a snapshot. Confirm the new `telemetrika_snapshot` in PostHog and check the version and loader fields, schema 4 settings, and absence of IP and geolocation properties. Generate the settings queries with `node dashboard/build.mjs` from the repository root and run `feature-flags.sql`, `master-intensity.sql` and `effect-settings.sql` in PostHog.

@@ -5,6 +5,7 @@ import { createWorker } from "../src/worker.mjs";
 
 const fixture = await readFile(new URL("../../fixtures/handycam-v1.json", import.meta.url), "utf8");
 const snapshot = JSON.parse(fixture);
+const settingsFixture = await readFile(new URL("../../fixtures/handycam-settings-v4.json", import.meta.url), "utf8");
 const ip = "192.0.2.42";
 const token = "phc_test_only";
 const env = {
@@ -71,12 +72,36 @@ test("waits for the matching PostHog result and sends only the pilot properties"
 });
 
 test("preserves explicit null and absent fields", async () => {
-  const fields = { minecraft_version: null };
+  const fields = { minecraft_version: null, effect_flags: { walk_bob_enabled: null }, effect_settings: { noise_octaves: 0 } };
   const worker = createWorker(async (_url, init) => {
     assert.deepEqual(JSON.parse(init.body).batch[0].properties.fields, fields);
     return acknowledge(init, "warning");
   });
   assert.equal((await worker.fetch(request(JSON.stringify({ ...snapshot, fields })), env)).status, 204);
+});
+
+test("forwards all schema 4 HandyCam settings with their original types", async () => {
+  const worker = createWorker(async (_url, init) => {
+    const [event] = JSON.parse(init.body).batch;
+    assert.deepEqual(event.properties, { ...JSON.parse(settingsFixture), $geoip_disable: true });
+    return acknowledge(init);
+  });
+  assert.equal((await worker.fetch(request(settingsFixture), env)).status, 204);
+});
+
+test("rejects invalid setting values and undeclared settings", async () => {
+  const worker = createWorker(noCapture);
+  for (const fields of [
+    { config_version: 5 }, { config_version: "4" }, { telemetry_enabled: true },
+    { effects_enabled: "false" }, { master_intensity: -1 }, { master_intensity: 1001 },
+    { effect_flags: [] }, { effect_flags: {} }, { effect_flags: { idle_enabled: 1 } },
+    { effect_flags: { unknown_flag: true } }, { effect_settings: { player_name: "Probe" } },
+    { effect_settings: { noise_octaves: 2.5 } }, { effect_settings: { noise_octaves: 33 } },
+    { effect_settings: { bow_recoil_decay: "9" } }, { effect_settings: { camera_sway_mode: "other" } },
+    { effect_settings: { eat_sway_direction: { value: "left" } } },
+  ]) {
+    assert.equal((await worker.fetch(request(JSON.stringify({ ...snapshot, fields })), env)).status, 400);
+  }
 });
 
 test("rejects missing and invalid installation IDs", async () => {

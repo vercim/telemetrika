@@ -6,13 +6,15 @@ const minecraftOrder = `CASE minecraft_version
 
 export const calendarQuery = "SELECT subtractDays(toStartOfDay(now(), 'UTC'), arrayJoin(range(90))) AS cut_at";
 
-export const experimentalFlagsQuery = `SELECT config_version,
-    concat('experimental_features.', tupleElement(entry, 1)) AS feature,
-    tupleElement(entry, 2) AS flag_value
+export const snapshotSettingGroups = ["experimental_features", "effect_flags", "effect_settings"];
+
+export const snapshotGroupEntries = (group) => `SELECT config_version,
+    concat('${group}.', tupleElement(entry, 1)) AS setting,
+    tupleElement(entry, 2) AS value
   FROM (
-    SELECT config_version, arrayJoin(JSONExtractKeysAndValuesRaw(snapshot_fields, 'experimental_features')) AS entry
+    SELECT config_version, arrayJoin(JSONExtractKeysAndValuesRaw(snapshot_fields, '${group}')) AS entry
     FROM configured
-  ) AS experimental_flags`;
+  ) AS group_entries`;
 
 const versionFields = ["minecraft_version", "loader", "mod_version"].map((field) =>
   `nullIf(JSONExtractString(snapshot_fields, '${field}'), '') AS ${field}`,
@@ -129,7 +131,9 @@ LIMIT 10000`,
     JSONExtractRaw(snapshot_fields, 'effects_enabled') AS flag_value
   FROM configured
   UNION ALL
-  ${experimentalFlagsQuery}
+  ${snapshotGroupEntries("experimental_features")}
+  UNION ALL
+  ${snapshotGroupEntries("effect_flags")}
 )
 SELECT config_version, feature,
   sum(CASE WHEN flag_value = 'true' THEN 1 ELSE 0 END) AS enabled,
@@ -144,12 +148,21 @@ LIMIT 1000`,
     "master-intensity": `${settings}, intensity_samples AS (
   SELECT config_version, JSONExtractFloat(snapshot_fields, 'master_intensity') AS master_intensity
   FROM configured
-  WHERE JSONType(snapshot_fields, 'master_intensity') IN ('Int64', 'UInt64', 'Float64')
+  WHERE JSONType(snapshot_fields, 'master_intensity') IN ('Int64', 'UInt64', 'Double')
 )
 SELECT config_version, master_intensity, count(*) AS installations
 FROM intensity_samples
 GROUP BY config_version, master_intensity
 ORDER BY config_version, master_intensity
+LIMIT 1000`,
+    "effect-settings": `${settings}, setting_values AS (
+  ${snapshotGroupEntries("effect_settings")}
+)
+SELECT config_version, setting, value, count(*) AS installations
+FROM setting_values
+WHERE value NOT IN ('', 'null')
+GROUP BY config_version, setting, value
+ORDER BY config_version, setting, installations DESC, value
 LIMIT 1000`,
   };
 }
