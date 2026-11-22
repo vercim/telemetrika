@@ -44,8 +44,8 @@ function runQueries(t, rows) {
       entry.json -> entry.fullkey AS value
     FROM configured
     CROSS JOIN json_each(nullIf(JSONExtractRaw(snapshot_fields, 'experimental_features'), '')) AS entry`;
-  return (key, projectQueries = queries) => {
-    const query = projectQueries[key]
+  return (key) => {
+    const query = queries[key]
       .replace(calendarQuery, "SELECT cut_at FROM utc_cuts")
       .replace("{filters}", "timestamp > subtractDays(now(), 30)")
       .replace(experimentalFeatureEntries, sqliteFeatures);
@@ -120,27 +120,6 @@ test("recomputes the rolling window at each UTC midnight, including expiry", (t)
   assert.equal(day("2026-05-20").window_coverage, "complete");
   assert.equal(day("2026-06-01").active_installations, 2);
 
-});
-
-test("separates current versions and historical coverage by project even when installations share an ID", (t) => {
-  const today = midnight(asOf);
-  const run = runQueries(t, [
-    { id: "shared", timestamp: today, fields: { mod_version: "2.1" } },
-    { id: "shared", projectId: "dragit", timestamp: today, fields: { mod_version: "1.1" } },
-    { id: "shared", projectId: "ticks", timestamp: today, fields: { mod_version: "1.0.2" } },
-    { id: "old", projectId: "ticks", timestamp: subtractDays(today, 30), fields: { mod_version: "1.0.1" } },
-  ]);
-  for (const [projectId, version, coverage] of [["dragit", "1.1", "partial"], ["ticks", "1.0.2", "complete"]]) {
-    const projectQueries = dashboardQueries(projectId);
-    assert.deepEqual(Object.keys(projectQueries), [
-      "active-installations", "minecraft-versions", "loaders", "mod-versions", "active-history",
-    ]);
-    assert.deepEqual(run("active-installations", projectQueries), [{ active_installations: 1 }]);
-    assert.deepEqual(run("mod-versions", projectQueries), [{ mod_version: version, installations: 1 }]);
-    assert.deepEqual(run("active-history", projectQueries).at(-1), {
-      as_of_utc: today, window_coverage: coverage, active_installations: 1,
-    });
-  }
 });
 
 test("marks every history window partial when the project has no stored reports", (t) => {

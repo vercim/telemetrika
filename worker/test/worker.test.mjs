@@ -89,23 +89,6 @@ test("forwards all schema 4 HandyCam settings with their original types", async 
   assert.equal((await worker.fetch(request(settingsFixture), env)).status, 204);
 });
 
-test("accepts partial version snapshots and rejects HandyCam settings for Drag It and Ticks", async () => {
-  const versionFields = { minecraft_version: "1.20.1", loader: null };
-  const worker = createWorker(async (_url, init) => {
-    assert.deepEqual(JSON.parse(init.body).batch[0].properties.fields, versionFields);
-    return acknowledge(init);
-  });
-  const rejectingWorker = createWorker(noCapture);
-
-  for (const project_id of ["dragit", "ticks"]) {
-    const report = { ...snapshot, project_id, fields: versionFields };
-    assert.equal((await worker.fetch(request(JSON.stringify(report)), env)).status, 204);
-    for (const fields of [{ ...versionFields, config_version: 4 }, { ...versionFields, loader: "quilt" }]) {
-      assert.equal((await rejectingWorker.fetch(request(JSON.stringify({ ...report, fields })), env)).status, 400);
-    }
-  }
-});
-
 test("rejects invalid setting values and undeclared settings", async () => {
   const worker = createWorker(noCapture);
   for (const fields of [

@@ -1,6 +1,6 @@
 # Telemetrika receiver
 
-The Cloudflare Worker handles `POST /v1/snapshots` for HandyCam (`handycam`), Drag It! (`dragit`) and Ticks (`ticks`). It accepts up to 4 KiB of UTF-8 JSON and requires a UUID v4. All three projects accept `minecraft_version`, `mod_version`, and one of `fabric`, `forge` and `neoforge` as `loader`. Drag It! and Ticks report version metadata only. A snapshot must report at least one field. Each field may be missing or explicitly `null`.
+The Cloudflare Worker handles `POST /v1/snapshots` for HandyCam (`handycam`). It accepts up to 4 KiB of UTF-8 JSON and requires a UUID v4. Client metadata includes `minecraft_version`, `mod_version`, and one of `fabric`, `forge` and `neoforge` as `loader`. A snapshot must report at least one field. Each field may be missing or explicitly `null`.
 
 HandyCam schema 4 also reports `config_version`, `effects_enabled`, `master_intensity`, the Boolean `effect_flags` group and the numeric and enum `effect_settings` group. It sends camera settings from the loaded, migrated config. The collector reports `null` for numbers outside the accepted telemetry bounds of 0–1000 or 0–32 octaves. The receiver accepts earlier version-only snapshots and validates all reported settings against an explicit list of keys and types. See the [complete example](../fixtures/handycam-settings-v4.json).
 
@@ -18,7 +18,7 @@ npm test
 npm run check:worker
 ```
 
-The workerd integration test sends version snapshots for all three projects using the same installation ID. It checks the properties and distinct IDs of the captured events in a local PostHog substitute and exercises a downstream outage. The Java tests verify that the client serializer produces the shared HandyCam fixture.
+The workerd integration test sends the shared HandyCam fixture, inspects the captured event in a local PostHog substitute and exercises a downstream outage. The Java tests verify that the client serializer produces the same fixture.
 
 To try the input validation by hand, run `npm run dev` in one terminal and send this request from another. It should return `400` with `invalid_snapshot`.
 
@@ -95,4 +95,4 @@ $pilotUrl = 'https://telemetrika-receiver-pilot.YOUR_SUBDOMAIN.workers.dev/v1/sn
 curl.exe -i -H 'Content-Type: application/json' --data-binary '{}' $pilotUrl
 ```
 
-Launch HandyCam in a fresh test profile with `-Dhandycam.telemetry.endpoint=HTTPS_URL` and the game's standard JVM truststore. At the main menu it should send a snapshot. Confirm the new `telemetrika_snapshot` in PostHog and check the version and loader fields, schema 4 settings, and absence of IP and geolocation properties. Use the dashboard guide to generate the matching insights. [PostHog dashboards](../README.md#posthog-dashboards)
+Launch HandyCam in a fresh test profile with `-Dhandycam.telemetry.endpoint=HTTPS_URL` and the game's standard JVM truststore. At the main menu it should send a snapshot. Confirm the new `telemetrika_snapshot` in PostHog and check the version and loader fields, schema 4 settings, and absence of IP and geolocation properties. Use the dashboard guide to generate the matching insights. [PostHog dashboard](../README.md#posthog-dashboard)

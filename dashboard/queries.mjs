@@ -3,7 +3,6 @@ const minecraftOrder = `CASE minecraft_version
     ${minecraftReleases.map((version, index) => `WHEN '${version}' THEN ${index}`).join("\n    ")}
     ELSE ${minecraftReleases.length}
   END`;
-const versionOnlyProjects = new Set(["dragit", "ticks"]);
 
 const historyInterval = "{filters.interval('day')}";
 const calendarSteps = {
@@ -83,6 +82,12 @@ export function dashboardQueries(projectId = "handycam") {
   FROM latest
 )`;
 
+  const settings = `${current}, configured AS (
+  SELECT installation_id, snapshot_fields, JSONExtractInt(snapshot_fields, 'config_version') AS config_version
+  FROM latest
+  WHERE JSONType(snapshot_fields, 'config_version') IN ('Int64', 'UInt64')
+)`;
+
   const history = `${snapshots()}, calendar AS (
   ${calendarQuery}
 ), history_source AS (
@@ -107,7 +112,7 @@ export function dashboardQueries(projectId = "handycam") {
     ELSE 'partial'
   END AS window_coverage`;
 
-  const overview = {
+  return {
     "active-installations": `${current}
 SELECT count(*) AS active_installations FROM latest`,
     "minecraft-versions": `${versions}
@@ -127,17 +132,6 @@ SELECT calendar.cut_at AS as_of_utc, ${coverageLabel},
 FROM calendar LEFT JOIN daily ON calendar.cut_at = daily.cut_at
 CROSS JOIN coverage
 ORDER BY as_of_utc`,
-  };
-  if (versionOnlyProjects.has(projectId)) return overview;
-
-  const settings = `${current}, configured AS (
-  SELECT installation_id, snapshot_fields, JSONExtractInt(snapshot_fields, 'config_version') AS config_version
-  FROM latest
-  WHERE JSONType(snapshot_fields, 'config_version') IN ('Int64', 'UInt64')
-)`;
-
-  return {
-    ...overview,
     "master-intensity": `${settings}, intensity_samples AS (
   SELECT nullIf(JSONExtractString(snapshot_fields, 'mod_version'), '') AS mod_version,
     JSONExtractFloat(snapshot_fields, 'master_intensity') AS master_intensity

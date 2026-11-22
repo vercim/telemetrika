@@ -90,17 +90,11 @@ const effectSettings = new Map([
   ["eat_sway_direction", (value) => ["right", "left", "random"].includes(value)],
 ]);
 
-const versionFields = new Map([
-  ["minecraft_version", isVersion],
-  ["loader", (value) => ["fabric", "forge", "neoforge"].includes(value)],
-  ["mod_version", isVersion],
-]);
-
 const projects = new Map([
-  ["dragit", versionFields],
-  ["ticks", versionFields],
   ["handycam", new Map([
-    ...versionFields,
+    ["minecraft_version", isVersion],
+    ["loader", (value) => ["fabric", "forge", "neoforge"].includes(value)],
+    ["mod_version", isVersion],
     ["config_version", (value) => value === 4],
     ["effects_enabled", isBoolean],
     ["master_intensity", isCameraValue],
