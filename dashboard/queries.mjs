@@ -4,7 +4,11 @@ const minecraftOrder = `CASE minecraft_version
     ELSE ${minecraftReleases.length}
   END`;
 
-export const calendarQuery = "SELECT subtractDays(toStartOfDay(now(), 'UTC'), arrayJoin(range(90))) AS cut_at";
+export const calendarQuery = `SELECT addDays(first_day, arrayJoin(range(toUInt32(greatest(0, dateDiff('day', first_day, last_day, 'UTC') + 1))))) AS cut_at
+  FROM (
+    SELECT toStartOfDay({filters.dateRange.from}, 'UTC') AS first_day,
+      toStartOfDay(least(now(), {filters.dateRange.to}), 'UTC') AS last_day
+  ) AS bounds`;
 
 export const snapshotSettingGroups = ["experimental_features", "effect_flags", "effect_settings"];
 
@@ -34,7 +38,7 @@ LIMIT 1000`;
 export function dashboardQueries(projectId = "handycam") {
   if (!/^[a-z][a-z0-9_-]*$/.test(projectId)) throw new Error("Invalid project ID");
 
-  const snapshots = `WITH snapshots AS (
+  const snapshots = (filter = "") => `WITH snapshots AS (
   SELECT JSONExtractString(properties, 'installation_id') AS installation_id,
     timestamp AS received_at,
     toString(uuid) AS event_id,
@@ -43,14 +47,13 @@ export function dashboardQueries(projectId = "handycam") {
   WHERE event = 'telemetrika_snapshot'
     AND JSONExtractString(properties, 'project_id') = '${projectId}'
     AND JSONExtractString(properties, 'installation_id') != ''
-    AND timestamp <= now()
+    AND timestamp <= now()${filter}
 )`;
 
-  const current = `${snapshots}, ranked AS (
+  const current = `${snapshots("\n    AND {filters}")}, ranked AS (
   SELECT snapshot_fields,
     row_number() OVER (PARTITION BY installation_id ORDER BY received_at DESC, event_id DESC) AS snapshot_rank
   FROM snapshots
-  WHERE received_at > subtractDays(now(), 30)
 ), latest AS (
   SELECT snapshot_fields FROM ranked WHERE snapshot_rank = 1
 )`;
@@ -66,13 +69,14 @@ export function dashboardQueries(projectId = "handycam") {
   WHERE JSONType(snapshot_fields, 'config_version') IN ('Int64', 'UInt64')
 )`;
 
-  const history = `${snapshots}, calendar AS (
+  const history = `${snapshots()}, calendar AS (
   ${calendarQuery}
 ), history_source AS (
   SELECT * FROM snapshots
-  WHERE received_at > subtractDays(toStartOfDay(now(), 'UTC'), 119)
+  WHERE received_at > subtractDays(toStartOfDay({filters.dateRange.from}, 'UTC'), 30)
+    AND received_at <= {filters.dateRange.to}
 ), ranked AS (
-  SELECT calendar.cut_at AS cut_at, history_source.snapshot_fields AS snapshot_fields,
+  SELECT calendar.cut_at AS cut_at,
     row_number() OVER (
       PARTITION BY calendar.cut_at, history_source.installation_id
       ORDER BY history_source.received_at DESC, history_source.event_id DESC
@@ -98,8 +102,6 @@ ${distribution(["minecraft_version"], `${minecraftOrder}, minecraft_version`)}`,
 ${distribution(["loader"], "installations DESC, loader")}`,
     "mod-versions": `${versions}
 ${distribution(["mod_version"], "installations DESC, mod_version")}`,
-    "minecraft-loader-pairs": `${versions}
-${distribution(["minecraft_version", "loader"], `installations DESC, ${minecraftOrder}, minecraft_version, loader`)}`,
     "active-history": `${history}, daily AS (
   SELECT cut_at, count(*) AS active_installations
   FROM ranked
@@ -111,21 +113,6 @@ SELECT calendar.cut_at AS as_of_utc, ${coverageLabel},
 FROM calendar LEFT JOIN daily ON calendar.cut_at = daily.cut_at
 CROSS JOIN coverage
 ORDER BY as_of_utc`,
-    "mod-version-history": `${history}, version_history AS (
-  SELECT cut_at, nullIf(JSONExtractString(snapshot_fields, 'mod_version'), '') AS mod_version
-  FROM ranked
-  WHERE snapshot_rank = 1
-), daily AS (
-  SELECT cut_at, mod_version, count(*) AS installations
-  FROM version_history
-  WHERE mod_version IS NOT NULL
-  GROUP BY cut_at, mod_version
-)
-SELECT calendar.cut_at AS as_of_utc, ${coverageLabel}, daily.mod_version AS mod_version, daily.installations AS installations
-FROM calendar INNER JOIN daily ON calendar.cut_at = daily.cut_at
-CROSS JOIN coverage
-ORDER BY as_of_utc, mod_version
-LIMIT 10000`,
     "feature-flags": `${settings}, flag_values AS (
   SELECT config_version, 'effects_enabled' AS feature,
     JSONExtractRaw(snapshot_fields, 'effects_enabled') AS flag_value

@@ -46,7 +46,11 @@ function runQueries(t, rows) {
     FROM configured
     CROSS JOIN json_each(nullIf(JSONExtractRaw(snapshot_fields, '${group}'), '')) AS entry`;
   return (key) => {
-    let query = queries[key].replace(calendarQuery, "SELECT cut_at FROM utc_cuts");
+    let query = queries[key]
+      .replace(calendarQuery, "SELECT cut_at FROM utc_cuts")
+      .replace("{filters}", "timestamp > subtractDays(now(), 30)")
+      .replace("{filters.dateRange.from}", "subtractDays(now(), 89)")
+      .replace("{filters.dateRange.to}", "now()");
     for (const group of snapshotSettingGroups) query = query.replace(snapshotGroupEntries(group), sqliteGroup(group));
     return db.prepare(query).all().map((row) => ({ ...row }));
   };
@@ -91,10 +95,6 @@ test("uses the last complete snapshot for each installation and keeps settings s
   ]);
   assert.deepEqual(run("loaders"), [{ loader: "fabric", installations: 2 }, { loader: "forge", installations: 1 }]);
   assert.deepEqual(run("mod-versions"), [{ mod_version: "2.0", installations: 2 }, { mod_version: "2.1", installations: 2 }]);
-  assert.deepEqual(run("minecraft-loader-pairs"), [
-    { minecraft_version: "1.21.10", loader: "fabric", installations: 2 },
-    { minecraft_version: "1.21.4", loader: "forge", installations: 1 },
-  ]);
   assert.deepEqual(run("feature-flags"), [
     { config_version: 3, feature: "effects_enabled", enabled: 0, disabled: 1, reporting_installations: 1, enabled_percent: 0 },
     { config_version: 4, feature: "effects_enabled", enabled: 1, disabled: 1, reporting_installations: 2, enabled_percent: 50 },
@@ -108,7 +108,7 @@ test("uses the last complete snapshot for each installation and keeps settings s
   ]);
 });
 
-test("recomputes the rolling window at each UTC midnight, including version changes and expiry", (t) => {
+test("recomputes the rolling window at each UTC midnight, including expiry", (t) => {
   const run = runQueries(t, [
     { id: "expires", timestamp: "2026-04-20T00:00:00.000Z", fields: { mod_version: "expired" } },
     { id: "upgrades", timestamp: "2026-05-01T00:00:00.000Z", fields: { mod_version: "2.0" } },
@@ -126,11 +126,6 @@ test("recomputes the rolling window at each UTC midnight, including version chan
   assert.equal(day("2026-05-20").window_coverage, "complete");
   assert.equal(day("2026-06-01").active_installations, 2);
 
-  const versions = run("mod-version-history");
-  const versionsOn = (date) => versions.filter(({ as_of_utc }) => as_of_utc.startsWith(date)).map(({ mod_version }) => mod_version);
-  assert.deepEqual(versionsOn("2026-05-19"), ["2.0", "expired"]);
-  assert.deepEqual(versionsOn("2026-05-20"), ["2.1"]);
-  assert.deepEqual(versionsOn("2026-06-01"), ["2.2"]);
 });
 
 test("marks every history window partial when the project has no stored reports", (t) => {
