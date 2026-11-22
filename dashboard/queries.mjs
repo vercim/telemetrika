@@ -30,15 +30,14 @@ export const calendarQuery = `SELECT greatest(range_start, CASE ${historyInterva
     WHERE range_start <= range_end
   ) AS buckets`;
 
-export const snapshotSettingGroups = ["experimental_features", "effect_flags", "effect_settings"];
-
-export const snapshotGroupEntries = (group) => `SELECT config_version,
-    concat('${group}.', tupleElement(entry, 1)) AS setting,
+export const experimentalFeatureEntries = `SELECT installation_id, config_version,
+    tupleElement(entry, 1) AS feature,
     tupleElement(entry, 2) AS value
   FROM (
-    SELECT config_version, arrayJoin(JSONExtractKeysAndValuesRaw(snapshot_fields, '${group}')) AS entry
+    SELECT installation_id, config_version,
+      arrayJoin(JSONExtractKeysAndValuesRaw(snapshot_fields, 'experimental_features')) AS entry
     FROM configured
-  ) AS group_entries`;
+  ) AS feature_entries`;
 
 const versionFields = ["minecraft_version", "loader", "mod_version"].map((field) =>
   `nullIf(JSONExtractString(snapshot_fields, '${field}'), '') AS ${field}`,
@@ -71,11 +70,11 @@ export function dashboardQueries(projectId = "handycam") {
 )`;
 
   const current = `${snapshots("\n    AND {filters}")}, ranked AS (
-  SELECT snapshot_fields,
+  SELECT installation_id, snapshot_fields,
     row_number() OVER (PARTITION BY installation_id ORDER BY received_at DESC, event_id DESC) AS snapshot_rank
   FROM snapshots
 ), latest AS (
-  SELECT snapshot_fields FROM ranked WHERE snapshot_rank = 1
+  SELECT installation_id, snapshot_fields FROM ranked WHERE snapshot_rank = 1
 )`;
 
   const versions = `${current}, versions AS (
@@ -84,7 +83,7 @@ export function dashboardQueries(projectId = "handycam") {
 )`;
 
   const settings = `${current}, configured AS (
-  SELECT snapshot_fields, JSONExtractInt(snapshot_fields, 'config_version') AS config_version
+  SELECT installation_id, snapshot_fields, JSONExtractInt(snapshot_fields, 'config_version') AS config_version
   FROM latest
   WHERE JSONType(snapshot_fields, 'config_version') IN ('Int64', 'UInt64')
 )`;
@@ -133,25 +132,22 @@ SELECT calendar.cut_at AS as_of_utc, ${coverageLabel},
 FROM calendar LEFT JOIN daily ON calendar.cut_at = daily.cut_at
 CROSS JOIN coverage
 ORDER BY as_of_utc`,
-    "feature-flags": `${settings}, flag_values AS (
-  SELECT config_version, 'effects_enabled' AS feature,
-    JSONExtractRaw(snapshot_fields, 'effects_enabled') AS flag_value
-  FROM configured
-  UNION ALL
-  ${snapshotGroupEntries("experimental_features")}
-  UNION ALL
-  ${snapshotGroupEntries("effect_flags")}
+    "feature-flags": `${settings}, feature_values AS (
+  ${experimentalFeatureEntries}
+), installation_states AS (
+  SELECT installation_id,
+    CASE
+      WHEN max(CASE WHEN value = 'true' THEN 1 ELSE 0 END) = 1 THEN 'At least one enabled'
+      WHEN min(CASE WHEN value = 'false' THEN 1 ELSE 0 END) = 1 THEN 'All disabled'
+    END AS experimental_state
+  FROM feature_values
+  GROUP BY installation_id
 )
-SELECT config_version, feature,
-  sum(CASE WHEN flag_value = 'true' THEN 1 ELSE 0 END) AS enabled,
-  sum(CASE WHEN flag_value = 'false' THEN 1 ELSE 0 END) AS disabled,
-  count(*) AS reporting_installations,
-  100.0 * sum(CASE WHEN flag_value = 'true' THEN 1 ELSE 0 END) / count(*) AS enabled_percent
-FROM flag_values
-WHERE flag_value IN ('true', 'false')
-GROUP BY config_version, feature
-ORDER BY config_version, feature
-LIMIT 1000`,
+SELECT experimental_state, count(*) AS installations
+FROM installation_states
+WHERE experimental_state IS NOT NULL
+GROUP BY experimental_state
+ORDER BY installations DESC, experimental_state`,
     "master-intensity": `${settings}, intensity_samples AS (
   SELECT config_version, JSONExtractFloat(snapshot_fields, 'master_intensity') AS master_intensity
   FROM configured
@@ -162,14 +158,13 @@ FROM intensity_samples
 GROUP BY config_version, master_intensity
 ORDER BY config_version, master_intensity
 LIMIT 1000`,
-    "effect-settings": `${settings}, setting_values AS (
-  ${snapshotGroupEntries("effect_settings")}
+    "effect-settings": `${settings}, feature_values AS (
+  ${experimentalFeatureEntries}
 )
-SELECT config_version, setting, value, count(*) AS installations
-FROM setting_values
-WHERE value NOT IN ('', 'null')
-GROUP BY config_version, setting, value
-ORDER BY config_version, setting, installations DESC, value
-LIMIT 1000`,
+SELECT config_version, feature, value, count(*) AS installations
+FROM feature_values
+WHERE value IN ('true', 'false')
+GROUP BY config_version, feature, value
+ORDER BY config_version, feature, value`,
   };
 }

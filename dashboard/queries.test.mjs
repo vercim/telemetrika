@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { calendarQuery, dashboardQueries, snapshotGroupEntries, snapshotSettingGroups } from "./queries.mjs";
+import { calendarQuery, dashboardQueries, experimentalFeatureEntries } from "./queries.mjs";
 
 const asOf = "2026-06-01T10:00:00.000Z";
 const midnight = (timestamp) => `${timestamp.slice(0, 10)}T00:00:00.000Z`;
@@ -39,32 +39,36 @@ function runQueries(t, rows) {
   jsonFunction("JSONExtractFloat", (value) => typeof value === "number" ? value : 0);
   jsonFunction("JSONType", jsonType);
 
-  // Translate only ClickHouse's array expansion to SQLite table functions.
-  const sqliteGroup = (group) => `SELECT config_version,
-      '${group}.' || entry.key AS setting,
+  // Translate ClickHouse array expansion to SQLite.
+  const sqliteFeatures = `SELECT installation_id, config_version, entry.key AS feature,
       entry.json -> entry.fullkey AS value
     FROM configured
-    CROSS JOIN json_each(nullIf(JSONExtractRaw(snapshot_fields, '${group}'), '')) AS entry`;
+    CROSS JOIN json_each(nullIf(JSONExtractRaw(snapshot_fields, 'experimental_features'), '')) AS entry`;
   return (key) => {
-    let query = queries[key]
+    const query = queries[key]
       .replace(calendarQuery, "SELECT cut_at FROM utc_cuts")
-      .replace("{filters}", "timestamp > subtractDays(now(), 30)");
-    for (const group of snapshotSettingGroups) query = query.replace(snapshotGroupEntries(group), sqliteGroup(group));
+      .replace("{filters}", "timestamp > subtractDays(now(), 30)")
+      .replace(experimentalFeatureEntries, sqliteFeatures);
     return db.prepare(query).all().map((row) => ({ ...row }));
   };
 }
 
-test("reports HandyCam effect settings and counts explicit false flags", (t) => {
+test("groups installations by reported experimental feature states", (t) => {
   const run = runQueries(t, [
-    { id: "a", timestamp: asOf, fields: { config_version: 4, effect_flags: { idle_enabled: false }, effect_settings: { camera_sway_mode: "lead", idle_intensity: 0 } } },
-    { id: "b", timestamp: asOf, fields: { config_version: 4, effect_flags: { idle_enabled: null }, effect_settings: { camera_sway_mode: "lead", idle_intensity: null } } },
+    { id: "a", timestamp: asOf, fields: { config_version: 4, experimental_features: { pan: false, sway: false } } },
+    { id: "b", timestamp: asOf, fields: { config_version: 4, experimental_features: { pan: true, sway: true } } },
+    { id: "c", timestamp: asOf, fields: { config_version: 4, experimental_features: { pan: false, sway: null } } },
+    { id: "d", timestamp: asOf, fields: { config_version: 4, effect_flags: { idle_enabled: true } } },
   ]);
   assert.deepEqual(run("feature-flags"), [
-    { config_version: 4, feature: "effect_flags.idle_enabled", enabled: 0, disabled: 1, reporting_installations: 1, enabled_percent: 0 },
+    { experimental_state: "All disabled", installations: 1 },
+    { experimental_state: "At least one enabled", installations: 1 },
   ]);
   assert.deepEqual(run("effect-settings"), [
-    { config_version: 4, setting: "effect_settings.camera_sway_mode", value: '"lead"', installations: 2 },
-    { config_version: 4, setting: "effect_settings.idle_intensity", value: "0", installations: 1 },
+    { config_version: 4, feature: "pan", value: "false", installations: 2 },
+    { config_version: 4, feature: "pan", value: "true", installations: 1 },
+    { config_version: 4, feature: "sway", value: "false", installations: 1 },
+    { config_version: 4, feature: "sway", value: "true", installations: 1 },
   ]);
 });
 
@@ -94,10 +98,7 @@ test("uses the last complete snapshot for each installation and keeps settings s
   assert.deepEqual(run("loaders"), [{ loader: "fabric", installations: 2 }, { loader: "forge", installations: 1 }]);
   assert.deepEqual(run("mod-versions"), [{ mod_version: "2.0", installations: 2 }, { mod_version: "2.1", installations: 2 }]);
   assert.deepEqual(run("feature-flags"), [
-    { config_version: 3, feature: "effects_enabled", enabled: 0, disabled: 1, reporting_installations: 1, enabled_percent: 0 },
-    { config_version: 4, feature: "effects_enabled", enabled: 1, disabled: 1, reporting_installations: 2, enabled_percent: 50 },
-    { config_version: 4, feature: "experimental_features.pan", enabled: 1, disabled: 0, reporting_installations: 1, enabled_percent: 100 },
-    { config_version: 4, feature: "experimental_features.sway", enabled: 0, disabled: 1, reporting_installations: 1, enabled_percent: 0 },
+    { experimental_state: "At least one enabled", installations: 1 },
   ]);
   assert.deepEqual(run("master-intensity"), [
     { config_version: 3, master_intensity: 2, installations: 1 },

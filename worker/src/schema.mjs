@@ -5,6 +5,9 @@ const isVersion = (value) => typeof value === "string"
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const isBoolean = (value) => typeof value === "boolean";
+const isExperimentalFeatures = (value) => isObject(value)
+  && Object.entries(value).every(([key, enabled]) =>
+    /^[a-z][a-z0-9_]{0,63}$/.test(key) && isBoolean(enabled));
 const isCameraValue = (value) => Number.isFinite(value) && value >= 0 && value <= 1000;
 const isNoiseOctaves = (value) => Number.isInteger(value) && value >= 0 && value <= 32;
 
@@ -95,6 +98,7 @@ const projects = new Map([
     ["config_version", (value) => value === 4],
     ["effects_enabled", isBoolean],
     ["master_intensity", isCameraValue],
+    ["experimental_features", isExperimentalFeatures],
     ["effect_flags", (value) => matchesFields(value, effectFlags)],
     ["effect_settings", (value) => matchesFields(value, effectSettings)],
   ])],
