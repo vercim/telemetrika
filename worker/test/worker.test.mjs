@@ -141,7 +141,8 @@ test("validates media type, UTF-8 and a byte limit even for streams", async () =
   assert.equal((await worker.fetch(request(body), env)).status, 413);
 });
 
-test("limits requests and fails closed if the rate limiter is unavailable", async () => {
+test("limits requests and fails closed if the rate limiter is unavailable", async (t) => {
+  const log = t.mock.method(console, "error", () => {});
   const worker = createWorker(noCapture);
   const rateLimited = await worker.fetch(request(), {
     ...env, SNAPSHOT_LIMIT: { limit: async () => ({ success: false }) },
@@ -149,6 +150,7 @@ test("limits requests and fails closed if the rate limiter is unavailable", asyn
   assert.equal(rateLimited.status, 429);
   assert.equal(rateLimited.headers.get("Retry-After"), "60");
   assert.equal((await worker.fetch(request(), { ...env, SNAPSHOT_LIMIT: undefined })).status, 503);
+  assert.deepEqual(log.mock.calls.map((call) => call.arguments), [[{ status: 503, error: "rate_limiter_unavailable" }]]);
 });
 
 test("rejects unknown routes and unsupported methods", async () => {
@@ -159,8 +161,9 @@ test("rejects unknown routes and unsupported methods", async () => {
   assert.equal(wrongMethod.headers.get("Allow"), "POST");
 });
 
-test("never acknowledges timeouts, dropped or retryable events, and missing acknowledgements", async () => {
-  for (const send of [
+test("never acknowledges timeouts, dropped or retryable events, and missing acknowledgements", async (t) => {
+  const log = t.mock.method(console, "error", () => {});
+  const sendFailures = [
     async () => { throw new DOMException("Timed out", "TimeoutError"); },
     async () => new Response(null, { status: 429 }),
     async () => new Response(null, { status: 307, headers: { Location: "https://other.test" } }),
@@ -169,10 +172,15 @@ test("never acknowledges timeouts, dropped or retryable events, and missing ackn
     async () => Response.json({ results: { unrelated: { result: "ok" } } }),
     async (_url, init) => acknowledge(init, "drop"),
     async (_url, init) => acknowledge(init, "retry"),
-  ]) {
+  ];
+  for (const send of sendFailures) {
     assert.equal((await createWorker(send).fetch(request(), env)).status, 503);
   }
   const worker = createWorker(noCapture);
   assert.equal((await worker.fetch(request(), { ...env, POSTHOG_REGION: "other" })).status, 503);
   assert.equal((await worker.fetch(request(), { ...env, POSTHOG_PROJECT_TOKEN: undefined })).status, 503);
+  assert.equal(log.mock.callCount(), sendFailures.length + 2);
+  for (const call of log.mock.calls) {
+    assert.deepEqual(call.arguments, [{ status: 503, error: "analytics_unavailable" }]);
+  }
 });

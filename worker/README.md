@@ -96,3 +96,28 @@ curl.exe -i -H 'Content-Type: application/json' --data-binary '{}' $pilotUrl
 ```
 
 Launch HandyCam in a fresh test profile with `-Dhandycam.telemetry.endpoint=HTTPS_URL` and the game's standard JVM truststore. At the main menu it should send a snapshot. Confirm the new `telemetrika_snapshot` in PostHog and check the version and loader fields, schema 4 settings, and absence of IP and geolocation properties. Use the dashboard guide to generate the matching insights. [PostHog dashboard](../README.md#posthog-dashboard)
+
+## Deploy the HandyCam production receiver
+
+1. Create a separate PostHog project for HandyCam production and enable **Discard client IP data** in its project settings. The `production` Worker uses the US region by default. Set `env.production.vars.POSTHOG_REGION` to `eu` in `wrangler.jsonc` if the production project is in the EU. [PostHog data storage](https://posthog.com/docs/privacy/data-storage#discarding-ip-addresses-at-project-level)
+2. In the `worker` directory, put the production project's token in the ignored `.dev.vars.production` file as `POSTHOG_PROJECT_TOKEN`. The deployment creates `telemetrika-receiver-production` on the account's `workers.dev` subdomain. Reserve rate-limit namespace `1003` for production in the Cloudflare account.
+
+   ```powershell
+   npm ci
+   npm test
+   npm run check:worker -- --env production
+   npx wrangler deploy --env production --secrets-file .dev.vars.production
+   ```
+
+3. Append `/v1/snapshots` to the production Worker URL. From `worker`, send an empty request and the schema 4 fixture. Expect `400` and `204`, respectively.
+
+   ```powershell
+   $productionUrl = 'https://telemetrika-receiver-production.YOUR_SUBDOMAIN.workers.dev/v1/snapshots'
+   curl.exe -i -H 'Content-Type: application/json' --data-binary '{}' $productionUrl
+   curl.exe -i -H 'Content-Type: application/json' --data-binary '@../fixtures/handycam-settings-v4.json' $productionUrl
+   ```
+
+4. Find the stored `telemetrika_snapshot` by the fixture's `installation_id` in the production PostHog project. Check the version fields, camera settings, timestamp and absence of `$ip` and `$geoip_*` properties. Generate the HandyCam SQL insights in that project. [PostHog dashboard](../README.md#posthog-dashboard)
+5. Set `HANDYCAM_TELEMETRY_ENDPOINT` in the HandyCam GitHub repository's Actions variables to the verified HTTPS URL. The release workflow embeds this endpoint in each HandyCam JAR.
+
+Production application logs record the status and reason for receiver and ingestion failures. Automatic invocation logs and traces are disabled because request traces can include geolocation. [Cloudflare trace attributes](https://developers.cloudflare.com/workers/observability/traces/spans-and-attributes/)

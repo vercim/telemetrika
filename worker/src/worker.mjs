@@ -3,6 +3,7 @@ import { capture } from "./posthog.mjs";
 import { validateSnapshot } from "./schema.mjs";
 
 function error(status, code, headers) {
+  if (status >= 500) console.error({ status, error: code });
   return Response.json({ error: code }, { status, headers });
 }
 

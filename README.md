@@ -60,7 +60,7 @@ The receiver prints its loopback HTTPS URL and each received JSON report. Keep i
 
 ## Cloudflare Worker
 
-The [Worker guide](worker/README.md) covers local checks, an HTTPS pilot using HandyCam and a local substitute for PostHog, and configuration for a PostHog test project.
+The [Worker guide](worker/README.md) covers local checks, the HandyCam pilot, and production deployment with a separate PostHog project.
 
 ## PostHog dashboard
 
