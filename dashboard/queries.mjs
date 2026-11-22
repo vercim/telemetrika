@@ -21,11 +21,11 @@ export const calendarQuery = `SELECT greatest(range_start, CASE ${historyInterva
   END) AS cut_at
   FROM (
     SELECT range_start, first_bucket,
-      arrayJoin(range(toInt(greatest(0, dateDiff(${historyInterval}, first_bucket, range_end, 'UTC') + 1)))) AS bucket_index
+      arrayJoin(range(toInt(greatest(0, dateDiff(${historyInterval}, first_bucket, range_end) + 1)))) AS bucket_index
     FROM (
-      SELECT {filters.dateRange.from} AS range_start,
-        least(now(), {filters.dateRange.to}) AS range_end,
-        dateTrunc(${historyInterval}, range_start, 'UTC') AS first_bucket
+      SELECT toTimeZone({filters.dateRange.from}, 'UTC') AS range_start,
+        toTimeZone(least(now(), {filters.dateRange.to}), 'UTC') AS range_end,
+        toDateTime(dateTrunc(${historyInterval}, range_start, 'UTC'), 'UTC') AS first_bucket
     ) AS bounds
     WHERE range_start <= range_end
   ) AS buckets`;
