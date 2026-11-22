@@ -48,9 +48,7 @@ function runQueries(t, rows) {
   return (key) => {
     let query = queries[key]
       .replace(calendarQuery, "SELECT cut_at FROM utc_cuts")
-      .replace("{filters}", "timestamp > subtractDays(now(), 30)")
-      .replace("{filters.dateRange.from}", "subtractDays(now(), 89)")
-      .replace("{filters.dateRange.to}", "now()");
+      .replace("{filters}", "timestamp > subtractDays(now(), 30)");
     for (const group of snapshotSettingGroups) query = query.replace(snapshotGroupEntries(group), sqliteGroup(group));
     return db.prepare(query).all().map((row) => ({ ...row }));
   };

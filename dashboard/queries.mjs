@@ -4,11 +4,31 @@ const minecraftOrder = `CASE minecraft_version
     ELSE ${minecraftReleases.length}
   END`;
 
-export const calendarQuery = `SELECT addDays(first_day, arrayJoin(range(toUInt32(greatest(0, dateDiff('day', first_day, last_day, 'UTC') + 1))))) AS cut_at
+const historyInterval = "{filters.interval('day')}";
+const calendarSteps = {
+  second: "addSeconds",
+  minute: "addMinutes",
+  hour: "addHours",
+  week: "addWeeks",
+  month: "addMonths",
+  quarter: "addQuarters",
+  year: "addYears",
+};
+
+export const calendarQuery = `SELECT greatest(range_start, CASE ${historyInterval}
+    ${Object.entries(calendarSteps).map(([unit, fn]) => `WHEN '${unit}' THEN ${fn}(first_bucket, bucket_index)`).join("\n    ")}
+    ELSE addDays(first_bucket, bucket_index)
+  END) AS cut_at
   FROM (
-    SELECT toStartOfDay({filters.dateRange.from}, 'UTC') AS first_day,
-      toStartOfDay(least(now(), {filters.dateRange.to}), 'UTC') AS last_day
-  ) AS bounds`;
+    SELECT range_start, first_bucket,
+      arrayJoin(range(toUInt32(greatest(0, dateDiff(${historyInterval}, first_bucket, range_end, 'UTC') + 1)))) AS bucket_index
+    FROM (
+      SELECT {filters.dateRange.from} AS range_start,
+        least(now(), {filters.dateRange.to}) AS range_end,
+        dateTrunc(${historyInterval}, range_start, 'UTC') AS first_bucket
+    ) AS bounds
+    WHERE range_start <= range_end
+  ) AS buckets`;
 
 export const snapshotSettingGroups = ["experimental_features", "effect_flags", "effect_settings"];
 
@@ -73,8 +93,8 @@ export function dashboardQueries(projectId = "handycam") {
   ${calendarQuery}
 ), history_source AS (
   SELECT * FROM snapshots
-  WHERE received_at > subtractDays(toStartOfDay({filters.dateRange.from}, 'UTC'), 30)
-    AND received_at <= {filters.dateRange.to}
+  WHERE received_at > subtractDays((SELECT min(cut_at) FROM calendar), 30)
+    AND received_at <= (SELECT max(cut_at) FROM calendar)
 ), ranked AS (
   SELECT calendar.cut_at AS cut_at,
     row_number() OVER (
