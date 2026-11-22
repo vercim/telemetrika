@@ -12,7 +12,7 @@ The Worker assigns a timestamp at receipt and sends `telemetrika_snapshot` throu
 
 The production Worker adds `properties.authorized: true` to every validated snapshot it receives, including test fixtures. Statistics queries require the boolean `true`, so legacy and test events without it are excluded from counts and history.
 
-Never set `properties.authorized: true` on a test event, including when sending directly to PostHog. Send valid test snapshots only to the pilot Worker or a local Worker started with `npm run dev`. Both omit the marker.
+Never set `properties.authorized: true` on a test event, including when sending directly to PostHog. Send valid test snapshots only to the test Worker or a local Worker started with `npm run dev`. Both omit the marker.
 
 After deploying the updated Worker, regenerate the SQL with `node dashboard/build.mjs` and replace the saved queries in PostHog. Use `dashboard/build/unauthorized-snapshots.sql` as a table insight. It scans snapshots across the PostHog project and shows the total number without the boolean marker even when PostHog limits the displayed rows. Add a `timestamp` condition in the SQL editor to inspect earlier rows.
 
@@ -42,25 +42,25 @@ The outgoing request uses a fresh set of headers. The source address is used onl
 
 Before accepting player traffic, enable [Discard client IP data](https://posthog.com/docs/privacy/data-storage) in the PostHog project and verify a synthetic event in the project's event view. Confirm the fixture fields, server timestamp and absence of `$ip` and generated `$geoip_*` properties. PostHog can acknowledge a well-formed token that does not match a project, so confirm that the event is visible in the intended project as part of this check.
 
-## Deploy the Cloudflare pilot
+## Deploy the Cloudflare test Worker
 
-The `pilot` environment deploys `telemetrika-receiver-pilot` to your account's public `workers.dev` subdomain. It uses the US PostHog region and rate-limit namespace `1002`. Check that the namespace is available in the Cloudflare account and use the token for the US test project with **Discard client IP data** enabled.
+The `test` environment deploys `telemetrika-receiver-test` to your account's public `workers.dev` subdomain. It uses the US PostHog region and rate-limit namespace `1002`. Check that the namespace is available in the Cloudflare account and use the token for the US test project with **Discard client IP data** enabled.
 
-From `worker/`, put only `POSTHOG_PROJECT_TOKEN` in the Git-ignored `.dev.vars.pilot` file. Use the Cloudflare account with Workers write access. The deploy command sends the token as a Worker secret.
+From `worker/`, put only `POSTHOG_PROJECT_TOKEN` in the Git-ignored `.dev.vars.test` file. Use the Cloudflare account with Workers write access. The deploy command sends the token as a Worker secret.
 
 If Wrangler needs authorization, run `npx wrangler login --scopes account:read user:read workers_scripts:write` and grant Workers Scripts Write.
 
 ```powershell
-npm run check:worker -- --env pilot
+npm run check:worker -- --env test
 npx wrangler whoami
-npx wrangler deploy --env pilot --secrets-file .dev.vars.pilot
+npx wrangler deploy --env test --secrets-file .dev.vars.test
 ```
 
 Append `/v1/snapshots` to the URL printed by Wrangler. An empty snapshot should return `400` with `invalid_snapshot`.
 
 ```powershell
-$pilotUrl = 'https://telemetrika-receiver-pilot.YOUR_SUBDOMAIN.workers.dev/v1/snapshots'
-curl.exe -i -H 'Content-Type: application/json' --data-binary '{}' $pilotUrl
+$testUrl = 'https://telemetrika-receiver-test.YOUR_SUBDOMAIN.workers.dev/v1/snapshots'
+curl.exe -i -H 'Content-Type: application/json' --data-binary '{}' $testUrl
 ```
 
 Launch Handycam in a fresh test profile with `-Dhandycam.telemetry.endpoint=HTTPS_URL` and the game's standard JVM truststore. At the main menu it should send a snapshot. Confirm the new `telemetrika_snapshot` in PostHog and check the version and loader fields, schema 4 settings, and absence of IP and geolocation properties. [PostHog dashboard](#posthog-dashboard)
@@ -77,7 +77,7 @@ Launch Handycam in a fresh test profile with `-Dhandycam.telemetry.endpoint=HTTP
    npx wrangler deploy --env production --secrets-file .dev.vars.production
    ```
 
-3. Append `/v1/snapshots` to the production Worker URL. Send an empty request and expect `400` with `invalid_snapshot`. Send schema fixtures through the pilot Worker.
+3. Append `/v1/snapshots` to the production Worker URL. Send an empty request and expect `400` with `invalid_snapshot`. Send schema fixtures through the test Worker.
 
    ```powershell
    $productionUrl = 'https://telemetrika-receiver-production.YOUR_SUBDOMAIN.workers.dev/v1/snapshots'

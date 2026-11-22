@@ -32,7 +32,7 @@ function acknowledge(init, result = "ok") {
   return Response.json({ results: { [event.uuid]: { result } } });
 }
 
-test("waits for the matching PostHog result and sends only the pilot properties", async () => {
+test("waits for the matching PostHog result and sends only the test properties", async () => {
   const before = Date.now();
   const entered = Promise.withResolvers();
   const release = Promise.withResolvers();
