@@ -6,6 +6,25 @@ const minecraftOrder = `CASE minecraft_version
 
 const historyInterval = "{filters.interval('day')}";
 const authorizedProperty = "JSONExtractRaw(properties, 'authorized')";
+const snapshotPropertyBindings = `properties.project_id AS 'project_id',
+      properties.installation_id AS 'installation_id',
+      properties.authorized AS 'authorized',
+      properties.fields AS 'fields',
+      properties.fields.minecraft_version AS 'fields.minecraft_version',
+      properties.fields.loader AS 'fields.loader',
+      properties.fields.mod_version AS 'fields.mod_version',
+      properties.fields.config_version AS 'fields.config_version',
+      properties.fields.effects_enabled AS 'fields.effects_enabled',
+      properties.fields.master_intensity AS 'fields.master_intensity',
+      properties.$geoip_disable AS '$geoip_disable'`;
+export const snapshotFilters = `{filters(
+      timestamp AS timestamp,
+      ${snapshotPropertyBindings}
+    )}`;
+export const historyPropertyFilters = `{filters(
+      null AS timestamp,
+      ${snapshotPropertyBindings}
+    )}`;
 const calendarSteps = {
   second: "addSeconds",
   minute: "addMinutes",
@@ -62,7 +81,8 @@ export function dashboardQueries(projectId = "handycam") {
   SELECT JSONExtractString(properties, 'installation_id') AS installation_id,
     timestamp AS received_at,
     toString(uuid) AS event_id,
-    JSONExtractRaw(properties, 'fields') AS snapshot_fields
+    JSONExtractRaw(properties, 'fields') AS snapshot_fields,
+    properties
   FROM events
   WHERE event = 'telemetrika_snapshot'
     AND ${authorizedProperty} = 'true'
@@ -71,7 +91,7 @@ export function dashboardQueries(projectId = "handycam") {
     AND timestamp <= now()${filter}
 )`;
 
-  const current = `${snapshots("\n    AND {filters}")}, ranked AS (
+  const current = `${snapshots(`\n    AND ${snapshotFilters}`)}, ranked AS (
   SELECT installation_id, snapshot_fields,
     row_number() OVER (PARTITION BY installation_id ORDER BY received_at DESC, event_id DESC) AS snapshot_rank
   FROM snapshots
@@ -93,9 +113,10 @@ export function dashboardQueries(projectId = "handycam") {
   const history = `${snapshots()}, calendar AS (
   ${calendarQuery}
 ), history_source AS (
-  SELECT * FROM snapshots
+  SELECT installation_id, received_at, event_id FROM snapshots
   WHERE received_at > subtractDays((SELECT min(cut_at) FROM calendar), 30)
     AND received_at <= (SELECT max(cut_at) FROM calendar)
+    AND ${historyPropertyFilters}
 ), ranked AS (
   SELECT calendar.cut_at AS cut_at,
     row_number() OVER (
@@ -171,11 +192,11 @@ ORDER BY installations DESC, segment`,
   JSONExtractString(properties, 'project_id') AS project_id,
   JSONExtractString(properties, 'installation_id') AS installation_id,
   nullIf(${authorizedProperty}, '') AS authorized,
-  JSONExtractRaw(properties, 'fields') AS snapshot_fields
+  JSONExtractRaw(properties, 'fields') AS snapshot_fields,
+  count(*) OVER () AS total_unauthorized_snapshots
 FROM events
 WHERE event = 'telemetrika_snapshot'
   AND ${authorizedProperty} != 'true'
-ORDER BY received_at DESC, event_id DESC
-LIMIT 1000`,
+ORDER BY received_at DESC, event_id DESC`,
   };
 }

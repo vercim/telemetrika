@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { calendarQuery, dashboardQueries, experimentalFeatureEntries } from "./queries.mjs";
+import { calendarQuery, dashboardQueries, experimentalFeatureEntries, historyPropertyFilters, snapshotFilters } from "./queries.mjs";
 
 const asOf = "2026-06-01T10:00:00.000Z";
 const midnight = (timestamp) => `${timestamp.slice(0, 10)}T00:00:00.000Z`;
@@ -15,7 +15,7 @@ function jsonType(value) {
   return value < 0 ? "Int64" : "UInt64";
 }
 
-function runQueries(t, rows) {
+function runQueries(t, rows, propertyFilter = "1") {
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());
   db.exec(`CREATE TABLE events (event TEXT, timestamp TEXT, uuid TEXT, properties TEXT);
@@ -48,7 +48,8 @@ function runQueries(t, rows) {
   return (key) => {
     const query = queries[key]
       .replace(calendarQuery, "SELECT cut_at FROM utc_cuts")
-      .replace("{filters}", "timestamp > subtractDays(now(), 30)")
+      .replace(snapshotFilters, `timestamp > subtractDays(now(), 30) AND (${propertyFilter})`)
+      .replace(historyPropertyFilters, propertyFilter)
       .replace(experimentalFeatureEntries, sqliteFeatures);
     return db.prepare(query).all().map((row) => ({ ...row }));
   };
@@ -139,6 +140,19 @@ test("uses only explicitly authorized snapshots in every report", (t) => {
   for (const report of reports) assert.deepEqual(run(report), liveOnly(report), report);
 });
 
+test("filters activity properties while retaining the lookback and coverage", (t) => {
+  const run = runQueries(t, [
+    { id: "baseline", timestamp: "2026-04-01T00:00:00.000Z", fields: { loader: "forge" } },
+    { id: "lookback", timestamp: "2026-04-25T00:00:00.000Z", fields: { loader: "fabric" } },
+    { id: "filtered", timestamp: "2026-05-08T00:00:00.000Z", fields: { loader: "forge" } },
+    { id: "visible", timestamp: "2026-05-09T00:00:00.000Z", fields: { loader: "fabric" } },
+  ], "JSONExtractString(JSONExtractRaw(properties, 'fields'), 'loader') = 'fabric'");
+  assert.deepEqual(run("active-installations"), [{ active_installations: 1 }]);
+  assert.deepEqual(run("active-history").find(({ as_of_utc }) => as_of_utc.startsWith("2026-05-10")), {
+    as_of_utc: "2026-05-10T00:00:00.000Z", active_installations: 2, window_coverage: "complete",
+  });
+});
+
 test("lists unmarked snapshots across project IDs without including other events", (t) => {
   const timestamp = subtractDays(asOf, 60);
   const fields = { mod_version: "1.0.0" };
@@ -153,6 +167,15 @@ test("lists unmarked snapshots across project IDs without including other events
     [event_id, installation_id, authorized]), [
     ["3", "string", '"true"'], ["2", "false", "false"], ["1", "legacy", null],
   ]);
+});
+
+test("counts every unauthorized snapshot without a fixed SQL limit", (t) => {
+  const run = runQueries(t, Array.from({ length: 1001 }, (_, index) => ({
+    id: `unmarked-${index}`, timestamp: asOf, fields: {}, authorized: undefined,
+  })));
+  const rows = run("unauthorized-snapshots");
+  assert.equal(rows.length, 1001);
+  assert.ok(rows.every(({ total_unauthorized_snapshots }) => total_unauthorized_snapshots === 1001));
 });
 
 test("marks every history window partial when the project has no authorized reports", (t) => {

@@ -8,7 +8,7 @@ The example Cloudflare binding limits requests to 60 per minute per source at ea
 
 The Worker assigns a timestamp at receipt and sends `telemetrika_snapshot` through [PostHog Capture v1](https://posthog.com/docs/api/capture-v1). The event carries a fresh UUID and uses `project_id:installation_id` as its distinct ID. Its `properties.fields` preserves the snapshot as received. The Worker returns `204` after the matching event receives an `ok` or `warning`. An unreachable service, timeout, or missing or negative acknowledgement returns `503`.
 
-The production Worker adds `properties.authorized: true` to validated snapshots. The pilot Worker and local runs started with `npm run dev` omit the marker. Statistics queries require the boolean `true`, so legacy and test events without it are excluded from counts and history. After deploying the updated Worker, regenerate the SQL with `node dashboard/build.mjs` and replace the saved queries in PostHog. Use `dashboard/build/unauthorized-snapshots.sql` as a table insight to review the 1,000 most recent snapshots without the boolean marker across the PostHog project.
+The production Worker adds `properties.authorized: true` to validated snapshots. The pilot Worker and local runs started with `npm run dev` omit the marker. Statistics queries require the boolean `true`, so legacy and test events without it are excluded from counts and history. After deploying the updated Worker, regenerate the SQL with `node dashboard/build.mjs` and replace the saved queries in PostHog. Use `dashboard/build/unauthorized-snapshots.sql` as a table insight. It scans snapshots across the PostHog project and shows the total number without the boolean marker even when PostHog limits the displayed rows. Add a `timestamp` condition in the SQL editor to inspect earlier rows.
 
 ## Verify locally
 
@@ -92,4 +92,6 @@ node --test dashboard/queries.test.mjs
 node dashboard/build.mjs
 ```
 
-Save the queries from `dashboard/build/` as SQL insights on the Handycam dashboard. Set the overview to Last 30 days. Activity history computes a rolling 30-day count and labels windows with insufficient history as `partial`.
+Save the queries from `dashboard/build/` as SQL insights on the Handycam dashboard. Set the overview to Last 30 days. Overview reports select the latest snapshot per installation after applying PostHog's date and property filters. Use the bound keys such as `project_id`, `installation_id`, `fields.loader`, `fields.minecraft_version`, and `fields.mod_version`. PostHog reports an error if an active filter has no binding.
+
+Activity history uses a bounded date range to place points at the selected interval. It applies the bound event property filters to each rolling 30-day window, including snapshots before the selected start date. Coverage uses the first authorized snapshot regardless of the property filters. Windows with insufficient history are labeled `partial`. Use a bounded date range such as Last 30 days for this tile when the dashboard uses All time.
