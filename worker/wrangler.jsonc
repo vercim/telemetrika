@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "telemetrika-receiver",
+  "name": "telemetrika-receiver-local",
   "main": "src/worker.mjs",
   "compatibility_date": "2026-04-01",
   "observability": { "enabled": false },
@@ -19,7 +19,7 @@
       ]
     },
     "production": {
-      "name": "telemetrika-receiver-production",
+      "name": "telemetrika-receiver",
       "workers_dev": true,
       "preview_urls": false,
       "vars": { "POSTHOG_REGION": "us", "COUNT_IN_STATISTICS": true },

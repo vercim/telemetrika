@@ -42,7 +42,19 @@ The outgoing request uses a fresh set of headers. The source address is used onl
 
 Before accepting player traffic, enable [Discard client IP data](https://posthog.com/docs/privacy/data-storage) in the PostHog project and verify a synthetic event in the project's event view. Confirm the fixture fields, server timestamp and absence of `$ip` and generated `$geoip_*` properties. PostHog can acknowledge a well-formed token that does not match a project, so confirm that the event is visible in the intended project as part of this check.
 
-## Deploy the Cloudflare test Worker
+## Test a Handycam JAR over local HTTPS
+
+In `worker/`, configure the PostHog destination for test data in the ignored `.dev.vars` file. Start the local Worker with a certificate for `127.0.0.1` that the game JVM trusts.
+
+```powershell
+npm run dev -- --local --port 8787 --local-protocol https --https-key-path path/to/localhost-key.pem --https-cert-path path/to/localhost.pem
+```
+
+`npm test` exercises the Worker with a local PostHog substitute. To check delivery from the game, add `-Dhandycam.telemetry.endpoint=https://127.0.0.1:8787/v1/snapshots` to a clean launcher profile's JVM arguments. To trust a local certificate for that launch, import it into a separate Java truststore and add `-Djavax.net.ssl.trustStore=path/to/test-truststore.p12` and `-Djavax.net.ssl.trustStorePassword=YOUR_PASSWORD`.
+
+With telemetry enabled, wait at the main menu and use the installation ID under `config/handycam-telemetry-test/telemetrika/` to find the snapshot. Verify the reported settings and the absence of `authorized`.
+
+## Deploy a hosted test Worker (optional)
 
 The `test` environment deploys `telemetrika-receiver-test` to your account's public `workers.dev` subdomain. It uses the US PostHog region and rate-limit namespace `1002`. Check that the namespace is available in the Cloudflare account and use the token for the US test project with **Discard client IP data** enabled.
 
@@ -67,8 +79,8 @@ Launch Handycam in a fresh test profile with `-Dhandycam.telemetry.endpoint=HTTP
 
 ## Deploy the Handycam production receiver
 
-1. Create a separate PostHog project for Handycam production and enable **Discard client IP data** in its project settings. The `production` Worker uses the US region by default. Set `env.production.vars.POSTHOG_REGION` to `eu` in `wrangler.jsonc` if the production project is in the EU. [PostHog data storage](https://posthog.com/docs/privacy/data-storage#discarding-ip-addresses-at-project-level)
-2. In the `worker` directory, put the production project's token in the ignored `.dev.vars.production` file as `POSTHOG_PROJECT_TOKEN`. The deployment creates `telemetrika-receiver-production` on the account's `workers.dev` subdomain. Reserve rate-limit namespace `1003` for production in the Cloudflare account.
+1. Select the PostHog project for Handycam production and enable **Discard client IP data** in its project settings. The `production` Worker uses the US region by default. Set `env.production.vars.POSTHOG_REGION` to `eu` in `wrangler.jsonc` if the production project is in the EU. [PostHog data storage](https://posthog.com/docs/privacy/data-storage#discarding-ip-addresses-at-project-level)
+2. In the `worker` directory, put the production project's token in the ignored `.dev.vars.production` file as `POSTHOG_PROJECT_TOKEN`. The production environment deploys `telemetrika-receiver` on the account's `workers.dev` subdomain. Reserve rate-limit namespace `1003` for production in the Cloudflare account.
 
    ```powershell
    npm ci
@@ -77,14 +89,14 @@ Launch Handycam in a fresh test profile with `-Dhandycam.telemetry.endpoint=HTTP
    npx wrangler deploy --env production --secrets-file .dev.vars.production
    ```
 
-3. Append `/v1/snapshots` to the production Worker URL. Send an empty request and expect `400` with `invalid_snapshot`. Send schema fixtures through the test Worker.
+3. Append `/v1/snapshots` to the production Worker URL. Send an empty request and expect `400` with `invalid_snapshot`. Send schema fixtures through the local Worker or the hosted test Worker.
 
    ```powershell
-   $productionUrl = 'https://telemetrika-receiver-production.YOUR_SUBDOMAIN.workers.dev/v1/snapshots'
+   $productionUrl = 'https://telemetrika-receiver.YOUR_SUBDOMAIN.workers.dev/v1/snapshots'
    curl.exe -i -H 'Content-Type: application/json' --data-binary '{}' $productionUrl
    ```
 
-4. Set `HANDYCAM_TELEMETRY_ENDPOINT` in the Handycam GitHub repository's Actions variables to the verified HTTPS URL. The release workflow embeds this endpoint in each Handycam JAR.
+4. Set the `PRODUCTION_TELEMETRY_ENDPOINT` Actions secret in the Handycam repository to the verified HTTPS URL. The release workflow embeds this endpoint in each Handycam JAR.
 5. When the first release snapshots arrive in the production PostHog project, confirm `authorized: true`, the expected version and settings fields, and the absence of `$ip` and `$geoip_*` properties.
 
 Production application logs record the status and reason for receiver and ingestion failures. Automatic invocation logs and traces are disabled because request traces can include geolocation. [Cloudflare trace attributes](https://developers.cloudflare.com/workers/observability/traces/spans-and-attributes/)
