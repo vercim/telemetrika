@@ -35,7 +35,7 @@ In the consumer, use the dependency from [Install](../README.md#install) with a 
 
 ```kotlin
 repositories {
-    maven { url = uri("/absolute/path/to/telemetrika-lib/build/local-maven") }
+    maven { url = uri("/absolute/path/to/telemetrika/build/local-maven") }
 }
 ```
 
@@ -70,17 +70,17 @@ See the [receiver guide](../worker/README.md) for deployment.
 
 Update `version` in `gradle.properties` and the dependency example in `README.md`. Run the Java build and both test commands above, then commit the release to `main`.
 
-Substitute your version for `0.1.0`. If the tag already exists locally, check its commit with `git show --no-patch v0.1.0` and check GitHub with `git ls-remote --tags origin refs/tags/v0.1.0`. For a stale tag that exists only locally, run `git tag -d v0.1.0` before recreating it. For a published version, use a new version and tag.
+Substitute your version for `0.1.1`. If the tag already exists locally, check its commit with `git show --no-patch v0.1.1` and check GitHub with `git ls-remote --tags origin refs/tags/v0.1.1`. For a stale tag that exists only locally, run `git tag -d v0.1.1` before recreating it. For a published version, use a new version and tag.
 
 ```sh
 git push origin main
-git tag -a v0.1.0 -m "Telemetrika 0.1.0"
+git tag -a v0.1.1 -m "Telemetrika 0.1.1"
 ```
 
-Check that `git log -1 --oneline v0.1.0` shows the release commit, then publish.
+Check that `git log -1 --oneline v0.1.1` shows the release commit, then publish.
 
 ```sh
-git push origin v0.1.0
+git push origin v0.1.1
 ```
 
-The [publish workflow](../.github/workflows/publish.yml) tests both JDKs and publishes to GitHub Packages. Wait for the [GitHub Actions run](https://github.com/vercim/telemetrika-lib/actions/workflows/publish.yml) to succeed, check the package visibility, then resolve the version from an authenticated consumer using the [install instructions](../README.md#install).
+The [publish workflow](../.github/workflows/publish.yml) tests both JDKs and publishes to GitHub Packages. Wait for the [GitHub Actions run](https://github.com/vercim/telemetrika/actions/workflows/publish.yml) to succeed, check the package visibility, then resolve the version from an authenticated consumer using the [install instructions](../README.md#install).

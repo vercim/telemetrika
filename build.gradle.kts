@@ -3,7 +3,7 @@ plugins {
     `maven-publish`
 }
 
-group = "dev.vercim.telemetrika"
+group = "dev.vercim"
 
 repositories {
     mavenCentral()
@@ -39,7 +39,7 @@ publishing {
             pom {
                 name.set("Telemetrika")
                 description.set("A library for easily collecting and sending telemetry from mods")
-                url.set("https://github.com/vercim/telemetrika-lib")
+                url.set("https://github.com/vercim/telemetrika")
                 licenses {
                     license {
                         name.set("MIT License")
@@ -47,8 +47,8 @@ publishing {
                     }
                 }
                 scm {
-                    connection.set("scm:git:https://github.com/vercim/telemetrika-lib.git")
-                    url.set("https://github.com/vercim/telemetrika-lib")
+                    connection.set("scm:git:https://github.com/vercim/telemetrika.git")
+                    url.set("https://github.com/vercim/telemetrika")
                 }
             }
         }
@@ -56,7 +56,7 @@ publishing {
     repositories {
         maven {
             name = "githubPackages"
-            url = uri("https://maven.pkg.github.com/vercim/telemetrika-lib")
+            url = uri("https://maven.pkg.github.com/vercim/telemetrika")
             credentials(PasswordCredentials::class)
         }
     }

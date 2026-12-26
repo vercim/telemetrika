@@ -10,14 +10,14 @@ Add the GitHub Packages registry and dependency to `build.gradle.kts`.
 repositories {
     maven {
         name = "githubPackages"
-        url = uri("https://maven.pkg.github.com/vercim/telemetrika-lib")
-        content { includeModule("dev.vercim.telemetrika", "telemetrika") }
+        url = uri("https://maven.pkg.github.com/vercim/telemetrika")
+        content { includeModule("dev.vercim", "telemetrika") }
         credentials(PasswordCredentials::class)
     }
 }
 
 dependencies {
-    implementation("dev.vercim.telemetrika:telemetrika:0.1.0")
+    implementation("dev.vercim:telemetrika:0.1.1")
 }
 ```
 
@@ -50,4 +50,4 @@ The endpoint receives a JSON POST with `project_id`, `installation_id`, and `fie
 
 Run `./gradlew build`, or `.\gradlew.bat build` on Windows, to build and test the JAR. [Development workflow](docs/WORKFLOW.md)
 
-Found a bug? [Open an issue](https://github.com/vercim/telemetrika-lib/issues).
+Found a bug? [Open an issue](https://github.com/vercim/telemetrika/issues).
