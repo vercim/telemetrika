@@ -4,7 +4,14 @@ on:
   push:
     branches:
       - main
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
   pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,28 +22,11 @@ concurrency:
 
 jobs:
   java:
-    name: Build and test the JAR
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: |
-            17
-            25
-
-      - uses: gradle/actions/setup-gradle@v6
-
-      - name: Build and test on Java 17
-        run: bash ./gradlew build -PtestJava=17 --no-daemon
-
-      - name: Test on Java 25
-        run: bash ./gradlew test -PtestJava=25 --no-daemon
+    uses: ./.github/workflows/test-java.yml
 
   worker:
     name: Test and bundle the Worker
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -54,6 +44,7 @@ jobs:
 
   dashboard:
     name: Test and generate dashboard queries
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

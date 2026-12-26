@@ -1,4 +1,5 @@
-name: Publish Telemetrika package
+name: Release
+run-name: Release ${{ github.ref_name }}
 
 on:
   push:
@@ -7,14 +8,15 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: telemetrika-package-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  publish:
+  verify:
+    name: Verify release version
+    timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -28,17 +30,27 @@ jobs:
             exit 1
           fi
 
+  java:
+    needs: verify
+    uses: ./.github/workflows/test-java.yml
+
+  publish:
+    name: Publish package
+    needs: java
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: |
-            17
-            25
+          java-version: 25
 
-      - name: Test the JAR on Java 17 and 25
-        run: |
-          bash ./gradlew test -PtestJava=17 --no-daemon
-          bash ./gradlew test -PtestJava=25 --no-daemon
+      - uses: gradle/actions/setup-gradle@v6
 
       - name: Publish to GitHub Packages
         env:

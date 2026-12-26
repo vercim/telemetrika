@@ -4,7 +4,9 @@ Use JDK 25 to build and install JDK 17 to test the minimum supported version. Us
 
 ## Build and test
 
-The [Build workflow](../.github/workflows/build.yml) runs on pull requests and pushes to `main`. It tests the packaged JAR on Java 17 and 25, tests and bundles the Worker in dry-run mode, and tests and generates the dashboard queries. A new push cancels any unfinished build for the same pull request or branch.
+The [Build workflow](../.github/workflows/build.yml) runs on pull requests and pushes to `main` unless all changes are under `docs/` or in Markdown files. To run all checks manually, open **Actions → Build → Run workflow** and select a branch. A new push cancels an unfinished build for the same pull request or branch.
+
+Build runs three jobs in parallel. The [shared Java workflow](../.github/workflows/test-java.yml) builds with JDK 25 and tests the packaged JAR on Java 17 and 25. The other jobs test and bundle the Worker in dry-run mode and test and generate the dashboard queries.
 
 Run from the repository root. On macOS and Linux, use `./gradlew` in place of `.\gradlew.bat`.
 
@@ -85,4 +87,6 @@ Check that `git log -1 --oneline v0.1.1` shows the release commit, then publish.
 git push origin v0.1.1
 ```
 
-The [publish workflow](../.github/workflows/publish.yml) tests both JDKs and publishes to GitHub Packages. Wait for the [GitHub Actions run](https://github.com/vercim/telemetrika/actions/workflows/publish.yml) to succeed, check the package visibility, then resolve the version from an authenticated consumer using the [install instructions](../README.md#install).
+The [Release workflow](../.github/workflows/release.yml) checks the tag against `gradle.properties`, calls the shared Java workflow on the tagged commit, then publishes to GitHub Packages only if both checks pass. Only the publishing job has package write access.
+
+Wait for the [GitHub Actions run](https://github.com/vercim/telemetrika/actions/workflows/release.yml) to succeed, check the package visibility, then resolve the version from an authenticated consumer using the [install instructions](../README.md#install).
