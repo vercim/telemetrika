@@ -46,6 +46,10 @@ Call `telemetry.close()` on shutdown. The default interval is seven days from th
 
 The endpoint receives a JSON POST with `project_id`, `installation_id`, and `fields`. The [receiver guide](worker/README.md) shows the Handycam setup.
 
+## Local Handycam testing
+
+For the game, use [the HTTPS Worker and Gradle shortcut](worker/README.md#run-handycam-locally). For HTTP validation with curl, use [the standalone Worker](worker/README.md#verify-locally).
+
 ## Build
 
 Run `./gradlew build`, or `.\gradlew.bat build` on Windows, to build and test the JAR. [Development workflow](docs/WORKFLOW.md)

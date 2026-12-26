@@ -41,17 +41,17 @@ repositories {
 
 ### Worker and dashboard
 
-From the repository root, install dependencies, test the Worker and start it locally.
+For a standalone HTTP check, run the following from the repository root. For Minecraft, use [the HTTPS instructions](../worker/README.md#run-handycam-locally) instead.
 
 ```sh
 cd worker
 npm ci
 npm test
 npm run check:worker
-npm run dev -- --local
+npm run dev
 ```
 
-From another terminal, send an empty snapshot. Expect HTTP `400` with `invalid_snapshot`. On macOS and Linux, use `curl`.
+From another terminal, send an empty snapshot to the address Wrangler prints after `Ready on`. Adjust the example port if needed. Expect HTTP `400` with `invalid_snapshot`. On macOS and Linux, use `curl`.
 
 ```powershell
 curl.exe -i -H 'Content-Type: application/json' --data-binary '{}' http://127.0.0.1:8787/v1/snapshots
@@ -64,7 +64,7 @@ node --test dashboard/queries.test.mjs
 node dashboard/build.mjs
 ```
 
-For local HTTPS with Handycam, run `npm run dev:https` in `worker/` and `.\gradlew.bat runActiveClient -Ptelemetry` in Handycam. See the [receiver guide](../worker/README.md) for TLS setup, PostHog destination and deployment.
+To test local Java changes in Handycam, build the JAR first and add `-PtelemetrikaJar=/absolute/path/to/telemetrika-0.1.1.jar` to the Handycam launch command. Otherwise Handycam uses its pinned package.
 
 ## Release
 

@@ -28,7 +28,7 @@ npm run check:worker
 
 The workerd integration test sets the shared fixture's `project_id` to `handycam`, sends it to the receiver, inspects the captured event in a local PostHog substitute and exercises a downstream outage. The Java tests compare the serializer output to the shared fixture.
 
-To try the input validation by hand, run `npm run dev` in one terminal and send this request from another. It should return `400` with `invalid_snapshot`.
+For HTTP validation, run `npm run dev` in one terminal and send this request from another. Use the port printed after `Ready on`. It should return `400` with `invalid_snapshot`.
 
 ```powershell
 curl.exe -i -H "Content-Type: application/json" --data-binary "{}" http://127.0.0.1:8787/v1/snapshots
@@ -42,9 +42,26 @@ The outgoing request uses a fresh set of headers. The source address is used onl
 
 Before accepting player traffic, enable [Discard client IP data](https://posthog.com/docs/privacy/data-storage) in the PostHog project and verify a synthetic event in the project's event view. Confirm the fixture fields, server timestamp and absence of `$ip` and generated `$geoip_*` properties. PostHog can acknowledge a well-formed token that does not match a project, so confirm that the event is visible in the intended project as part of this check.
 
+## Run Handycam locally
+
+Use Node.js 24 and run `npm ci` in `worker/` on first setup. With sibling checkouts, put the private key `loopback-key.pem`, certificate `loopback.pem` valid for IP `127.0.0.1`, and Java truststore `game-cacerts` under `handycam/.gradle/telemetry-local/`. Import the certificate into a copy of the game JDK's `lib/security/cacerts` to create the truststore.
+
+1. In `telemetrika/worker`, run `npm run dev:https`. Wait for `Ready on https://127.0.0.1:8787`.
+2. In Handycam, run `.\gradlew.bat runActiveClient -Ptelemetry` on Windows or `./gradlew runActiveClient -Ptelemetry` on macOS/Linux. Enable **General → Telemetry**. A plain Gradle launch skips delivery.
+3. At the main menu, look for `Handycam telemetry snapshot sent (HTTP 204)` in `logs/latest.log`. Check the event in PostHog using the installation ID described below. A successful send starts a seven-day interval for that profile.
+
+Both commands below bind to loopback and omit `authorized`. Valid snapshots can still reach a cloud PostHog project.
+
+| Command | Use | PostHog configuration |
+| --- | --- | --- |
+| `npm run dev` | HTTP validation with curl | Wrangler defaults, no explicit production file |
+| `npm run dev:https` | HTTPS for Handycam | `.dev.vars` if present, otherwise `.env.production` if present |
+
+Only run one receiver on port 8787. If Wrangler reports a different HTTPS port, replace `8787` in `-PtelemetryEndpoint=https://127.0.0.1:8787/v1/snapshots` and add it alongside `-Ptelemetry`. The latter keeps the local truststore.
+
 ## Test a Handycam JAR over local HTTPS
 
-For sibling checkouts, run `npm run dev:https` here and `.\gradlew.bat runActiveClient -Ptelemetry` in Handycam (or `./gradlew runActiveClient -Ptelemetry`). Put the loopback key, certificate and game truststore in `handycam/.gradle/telemetry-local/` as `loopback-key.pem`, `loopback.pem` and `game-cacerts`. The shortcut uses `.dev.vars` or falls back to `.env.production` if present. Valid events reach that PostHog project without the statistics marker.
+Reuse the HTTPS Worker above or start it manually with custom certificate paths.
 
 In `worker/`, configure the PostHog destination for test data in the ignored `.dev.vars` file. Start the local Worker with a certificate for `127.0.0.1` that the game JVM trusts.
 
