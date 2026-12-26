@@ -35,7 +35,7 @@ In the consumer, use the dependency from [Install](../README.md#install) with a 
 
 ```kotlin
 repositories {
-    maven { url = uri("/absolute/path/to/telemetrika-lib/build/local-maven") }
+    maven { url = uri("/absolute/path/to/telemetrika/build/local-maven") }
 }
 ```
 
@@ -83,4 +83,4 @@ Check that `git log -1 --oneline v0.1.0` shows the release commit, then publish.
 git push origin v0.1.0
 ```
 
-The [publish workflow](../.github/workflows/publish.yml) tests both JDKs and publishes to GitHub Packages. Wait for the [GitHub Actions run](https://github.com/vercim/telemetrika-lib/actions/workflows/publish.yml) to succeed, check the package visibility, then resolve the version from an authenticated consumer using the [install instructions](../README.md#install).
+The [publish workflow](../.github/workflows/publish.yml) tests both JDKs and publishes to GitHub Packages. Wait for the [GitHub Actions run](https://github.com/vercim/telemetrika/actions/workflows/publish.yml) to succeed, check the package visibility, then resolve the version from an authenticated consumer using the [install instructions](../README.md#install).
