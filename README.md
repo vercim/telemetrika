@@ -11,13 +11,13 @@ repositories {
     maven {
         name = "githubPackages"
         url = uri("https://maven.pkg.github.com/vercim/telemetrika")
-        content { includeModule("dev.vercim.telemetrika", "telemetrika") }
+        content { includeModule("dev.vercim", "telemetrika") }
         credentials(PasswordCredentials::class)
     }
 }
 
 dependencies {
-    implementation("dev.vercim.telemetrika:telemetrika:0.1.0")
+    implementation("dev.vercim:telemetrika:0.1.1")
 }
 ```
 

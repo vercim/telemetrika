@@ -3,7 +3,7 @@ plugins {
     `maven-publish`
 }
 
-group = "dev.vercim.telemetrika"
+group = "dev.vercim"
 
 repositories {
     mavenCentral()
