@@ -44,6 +44,8 @@ Before accepting player traffic, enable [Discard client IP data](https://posthog
 
 ## Test a Handycam JAR over local HTTPS
 
+For sibling checkouts, run `npm run dev:https` here and `.\gradlew.bat runActiveClient -Ptelemetry` in Handycam (or `./gradlew runActiveClient -Ptelemetry`). Put the loopback key, certificate and game truststore in `handycam/.gradle/telemetry-local/` as `loopback-key.pem`, `loopback.pem` and `game-cacerts`. The shortcut uses `.dev.vars` or falls back to `.env.production` if present. Valid events reach that PostHog project without the statistics marker.
+
 In `worker/`, configure the PostHog destination for test data in the ignored `.dev.vars` file. Start the local Worker with a certificate for `127.0.0.1` that the game JVM trusts.
 
 ```powershell

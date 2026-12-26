@@ -64,7 +64,7 @@ node --test dashboard/queries.test.mjs
 node dashboard/build.mjs
 ```
 
-See the [receiver guide](../worker/README.md) for deployment.
+For local HTTPS with Handycam, run `npm run dev:https` in `worker/` and `.\gradlew.bat runActiveClient -Ptelemetry` in Handycam. See the [receiver guide](../worker/README.md) for TLS setup, PostHog destination and deployment.
 
 ## Release
 
