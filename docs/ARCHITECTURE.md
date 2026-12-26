@@ -96,9 +96,9 @@ telemetry.start();
 
 ### Локальная отладка
 
-Для проверки Handycam запустите `npm run dev:https` в `telemetrika/worker` и `.\gradlew.bat runActiveClient -Ptelemetry` в Handycam. Обычный `npm run dev` поднимает HTTP-приёмник для curl. [Настройка HTTPS и PostHog](../worker/README.md#run-handycam-locally)
+Для проверки Handycam запустите `npm run dev:https` в `telemetrika/worker` и `.\gradlew.bat runActiveClient` в Handycam. Gradle-клиент по умолчанию использует локальный HTTPS-приёмник. Флаг `-Ptelemetry=false` отключает отправку. Обычный `npm run dev` поднимает HTTP-приёмник для curl. [Настройка HTTPS и PostHog](../worker/README.md#run-handycam-locally)
 
-При переопределении адреса через JVM, в том числе через `-Ptelemetry`, Handycam хранит UUID и отметки доставки в `config/handycam-telemetry-test/telemetrika/`. При использовании встроенного адреса — в `config/telemetrika/`. В обоих случаях действует интервал семь суток. Смена адреса внутри одного каталога не сбрасывает таймер.
+При переопределении адреса через JVM, в том числе при запуске через Gradle, Handycam хранит UUID и отметки доставки в `config/handycam-telemetry-test/telemetrika/`. При использовании встроенного адреса — в `config/telemetrika/`. В обоих случаях действует интервал семь суток. Смена адреса внутри одного каталога не сбрасывает таймер.
 
 ## Локальное состояние и поставка
 

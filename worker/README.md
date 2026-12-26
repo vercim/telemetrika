@@ -47,7 +47,7 @@ Before accepting player traffic, enable [Discard client IP data](https://posthog
 Use Node.js 24 and run `npm ci` in `worker/` on first setup. With sibling checkouts, put the private key `loopback-key.pem`, certificate `loopback.pem` valid for IP `127.0.0.1`, and Java truststore `game-cacerts` under `handycam/.gradle/telemetry-local/`. Import the certificate into a copy of the game JDK's `lib/security/cacerts` to create the truststore.
 
 1. In `telemetrika/worker`, run `npm run dev:https`. Wait for `Ready on https://127.0.0.1:8787`.
-2. In Handycam, run `.\gradlew.bat runActiveClient -Ptelemetry` on Windows or `./gradlew runActiveClient -Ptelemetry` on macOS/Linux. Enable **General → Telemetry**. A plain Gradle launch skips delivery.
+2. In Handycam, run `.\gradlew.bat runActiveClient` on Windows or `./gradlew runActiveClient` on macOS/Linux. Enable **General → Telemetry**. Gradle clients use the local receiver by default. Pass `-Ptelemetry=false` to skip delivery.
 3. At the main menu, look for `Handycam telemetry snapshot sent (HTTP 204)` in `logs/latest.log`. Check the event in PostHog using the installation ID described below. A successful send starts a seven-day interval for that profile.
 
 Both commands below bind to loopback and omit `authorized`. Valid snapshots can still reach a cloud PostHog project.
@@ -57,7 +57,7 @@ Both commands below bind to loopback and omit `authorized`. Valid snapshots can 
 | `npm run dev` | HTTP validation with curl | Wrangler defaults, no explicit production file |
 | `npm run dev:https` | HTTPS for Handycam | `.dev.vars` if present, otherwise `.env.production` if present |
 
-Only run one receiver on port 8787. If Wrangler reports a different HTTPS port, replace `8787` in `-PtelemetryEndpoint=https://127.0.0.1:8787/v1/snapshots` and add it alongside `-Ptelemetry`. The latter keeps the local truststore.
+Only run one receiver on port 8787. If Wrangler reports a different HTTPS port, replace `8787` in `-PtelemetryEndpoint=https://127.0.0.1:8787/v1/snapshots` and pass it to Gradle. Handycam's `verifyTelemetry` task uses its own temporary HTTPS server and does not require Wrangler.
 
 ## Test a Handycam JAR over local HTTPS
 
