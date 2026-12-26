@@ -4,6 +4,8 @@ Use JDK 25 to build and install JDK 17 to test the minimum supported version. Us
 
 ## Build and test
 
+The [Build workflow](../.github/workflows/build.yml) runs on pull requests and pushes to `main`. It tests the packaged JAR on Java 17 and 25, tests and bundles the Worker in dry-run mode, and tests and generates the dashboard queries. A new push cancels any unfinished build for the same pull request or branch.
+
 Run from the repository root. On macOS and Linux, use `./gradlew` in place of `.\gradlew.bat`.
 
 ```powershell
