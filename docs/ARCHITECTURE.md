@@ -1,6 +1,6 @@
 # How a snapshot travels
 
-[Разбор примера на русском](WALKTHROUGH.ru.md) · [Integrate the client](INTEGRATION.md) · [Build and test](WORKFLOW.md)
+[Integrate the client](INTEGRATION.md) · [Build and test](WORKFLOW.md)
 
 A snapshot answers a question about current state. For example, how many installations use a dark theme? Each app supplies a way to read its settings. Telemetrika reads them when a snapshot is due, sends one JSON document and remembers when the receiver accepted it.
 
@@ -14,6 +14,20 @@ flowchart LR
 ```
 
 The library runs on Java 17 and uses the JDK for scheduling, files and HTTPS. The receiver defines the schema. The [Worker](../worker/README.md) and [dashboard queries](../dashboard/README.md) in this repository implement the server side for Handycam.
+
+## The demo
+
+Run `./gradlew demo` or `.\gradlew.bat demo` on Windows from the repository root with JDK 25. The [demo](../src/test/java/dev/vercim/telemetrika/HttpTransportTest.java) advances a test clock while a real HTTPS server listens on `127.0.0.1`.
+
+| Day | What happens |
+| --- | --- |
+| 0 | The client sends `"theme":"light"`. The server responds with `204`. |
+| 6 | The theme changes to dark. No request is due yet. |
+| 7 | The client reads the setting again and sends `"theme":"dark"`. |
+
+Compare the two `installation_id` values. They match. Counting requests would give each theme one vote. Taking the latest snapshot per installation gives one installation using dark mode. The [Handycam overview](../dashboard/README.md) uses the same approach.
+
+Each demo run starts with a fresh temporary directory. In your app, reuse the state directory to preserve the ID and schedule across restarts.
 
 ## Follow one delivery
 

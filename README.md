@@ -6,7 +6,7 @@ Telemetrika sends periodic JSON snapshots from Java apps and Minecraft mods to y
 
 The [Handycam](https://github.com/vercim/handycam) integration shows which Minecraft versions and camera settings are in use. A [Cloudflare Worker](worker/README.md) validates snapshots and forwards them to PostHog for [analysis](dashboard/README.md).
 
-**Try it locally** with `./gradlew demo` or `.\gradlew.bat demo` on Windows. Watch a theme change across two local HTTPS requests a simulated week apart. [Разбор на русском](docs/WALKTHROUGH.ru.md)
+**Try it locally** with `./gradlew demo` or `.\gradlew.bat demo` on Windows. [Follow a theme change](docs/ARCHITECTURE.md#the-demo) across two local HTTPS requests a simulated week apart.
 
 ![Dependencies](https://cdn.modrinth.com/data/cached_images/78f018e94dabc1d8158865367fc8c3952ceb20a0_0.webp)
 
