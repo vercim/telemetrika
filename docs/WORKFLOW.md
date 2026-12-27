@@ -47,6 +47,12 @@ For Handycam, pass `-PtelemetrikaJar=/absolute/path/to/telemetrika-0.1.1.jar` to
 
 When changing how Handycam embeds the library, run `verifyTelemetry` in Handycam across the build matrix. It checks the relocated classes, license and endpoint in the final JARs. Smoke-test the oldest supported Fabric and Forge clients, both NeoForge event registration paths around Minecraft 1.21.10 and the latest Fabric client.
 
+## Production Worker deployments
+
+[Deploy Worker](../.github/workflows/deploy-worker.yml) runs on pushes to `main` that change `worker/**`, including documentation. It tests and bundles the production receiver before deploying with the Git SHA in the deployment message. Deployments run one at a time. To deploy the current revision manually, run **Deploy Worker** on `main` in Actions.
+
+Set the Actions variable `CLOUDFLARE_ACCOUNT_ID` and secret `CLOUDFLARE_API_TOKEN` (Workers Scripts Edit for the production account). Keep `POSTHOG_PROJECT_TOKEN` on the [production Worker](../worker/README.md#deploy-the-handycam-production-receiver). CI reuses that secret.
+
 ## Worker and dashboard
 
 Run these checks from the repository root. The Worker test uses a local PostHog substitute and the bundle command runs in dry-run mode.
