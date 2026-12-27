@@ -2,7 +2,7 @@
 
 The Cloudflare Worker handles `POST /v1/snapshots` for Handycam (`handycam`). It accepts up to 4 KiB of UTF-8 JSON and requires a UUID v4. Client metadata includes `minecraft_version`, `mod_version`, and one of `fabric`, `forge` and `neoforge` as `loader`. A snapshot must report at least one field. Each field may be missing or explicitly `null`.
 
-Handycam reports `config_version` and camera settings from the loaded, migrated config. `settings` contains `master_intensity`. `experimental_features` contains one object per feature (`walk_bob`, `bow_draw_tilt`, and `bow_crosshair_shrink`) with its `enabled` flag and any feature-specific parameters. The receiver validates the allowed keys, types, and numeric range of 0–1000. The collector reports `null` for out-of-range numbers. See the [complete test snapshot](../src/test/resources/test.json).
+Handycam reports `config_version` and camera settings from the loaded, migrated config. The receiver accepts config versions 4 and 5. `settings` contains `master_intensity`. `experimental_features` contains one object per feature (`walk_bob`, `bow_draw_tilt`, and `bow_crosshair_shrink`) with its `enabled` flag and any feature-specific parameters. The receiver validates the allowed keys, types, and numeric range of 0–1000. The collector reports `null` for out-of-range numbers. See the [complete test snapshot](../src/test/resources/test.json).
 
 The receiver also accepts earlier version-only snapshots, legacy Boolean values in `experimental_features`, and the former top-level intensity and effect settings. See the [legacy settings fixture](test/test.json).
 
