@@ -18,6 +18,7 @@ dependencies {
 java {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
+    withSourcesJar()
 }
 
 tasks.withType<JavaCompile>().configureEach {
@@ -25,7 +26,7 @@ tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
 }
 
-tasks.jar {
+tasks.withType<Jar>().configureEach {
     from("LICENSE") {
         into("META-INF")
         rename { "LICENSE-Telemetrika" }
