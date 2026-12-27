@@ -19,6 +19,7 @@ public final class Telemetry implements AutoCloseable {
         delivery = new Delivery(settings, clock, worker, transport);
     }
 
+    /** The project ID and state directory together identify one installation. */
     public static Builder builder(String projectId) {
         return new Builder(projectId);
     }
@@ -34,6 +35,7 @@ public final class Telemetry implements AutoCloseable {
         delivery.close();
     }
 
+    /** Registers the receiver, delivery policy and fields before the client starts. */
     public static final class Builder {
         private final String projectId;
         private final Fields.Registration fields = new Fields.Registration();
@@ -47,22 +49,25 @@ public final class Telemetry implements AutoCloseable {
             this.projectId = projectId;
         }
 
+        /** Sets the absolute HTTPS URL for JSON POSTs. Redirects are never followed. */
         public Builder endpoint(URI endpoint) {
             this.endpoint = endpoint;
             return this;
         }
 
+        /** Stores the installation ID and delivery times under a telemetrika subdirectory. */
         public Builder stateDirectory(Path stateDirectory) {
             this.stateDirectory = stateDirectory;
             return this;
         }
 
+        /** Sets the positive delay after a successful response. Defaults to seven days. */
         public Builder interval(Duration interval) {
             this.interval = interval;
             return this;
         }
 
-        /** This predicate can be called on both the worker and the collection executor. */
+        /** Defaults to enabled. Both the worker and the collection executor may check this flag. */
         public Builder enabled(BooleanSupplier enabled) {
             this.enabled = Objects.requireNonNull(enabled, "enabled");
             return this;
@@ -74,20 +79,24 @@ public final class Telemetry implements AutoCloseable {
             return this;
         }
 
+        /** Reads a string, boolean or finite primitive number per attempt. Failed reads become JSON null. */
         public Builder field(String name, Supplier<?> value) {
             return field(name, value, () -> true);
         }
 
+        /** Omits the key without reading the value if the predicate returns false or throws an exception. */
         public Builder field(String name, Supplier<?> value, BooleanSupplier enabled) {
             fields.add(name, value, enabled);
             return this;
         }
 
+        /** Configures a nested JSON object once. Empty groups are omitted from each snapshot. */
         public Builder group(String name, Consumer<GroupBuilder> configure) {
             GroupBuilder.register(fields, name, configure);
             return this;
         }
 
+        /** Validates the settings and freezes registrations. Call {@link Telemetry#start()} to begin. */
         public Telemetry build() {
             return new Telemetry(settings(), Clock.systemUTC(), new Worker.Scheduled(), new HttpTransport());
         }
@@ -133,15 +142,18 @@ public final class Telemetry implements AutoCloseable {
         private GroupBuilder() {
         }
 
+        /** Registers a field in this group with the same rules as {@link Builder#field(String, Supplier)}. */
         public GroupBuilder field(String name, Supplier<?> value) {
             return field(name, value, () -> true);
         }
 
+        /** Reads and includes the field only when its predicate returns true. */
         public GroupBuilder field(String name, Supplier<?> value, BooleanSupplier enabled) {
             fields.add(name, value, enabled);
             return this;
         }
 
+        /** Registers a child group. Names must be unique among siblings. */
         public GroupBuilder group(String name, Consumer<GroupBuilder> configure) {
             register(fields, name, configure);
             return this;

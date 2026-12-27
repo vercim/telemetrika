@@ -18,6 +18,7 @@ dependencies {
 java {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
+    withSourcesJar()
 }
 
 tasks.withType<JavaCompile>().configureEach {
@@ -25,7 +26,7 @@ tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
 }
 
-tasks.jar {
+tasks.withType<Jar>().configureEach {
     from("LICENSE") {
         into("META-INF")
         rename { "LICENSE-Telemetrika" }
@@ -65,6 +66,17 @@ publishing {
 // Exercise the same library artifact that an application will embed.
 val packagedTestClasspath = sourceSets.test.get().output +
     configurations.testRuntimeClasspath.get() + files(tasks.jar)
+
+tasks.register<Test>("demo") {
+    group = "verification"
+    description = "Shows two snapshots sent a simulated week apart to a local HTTPS receiver."
+    useJUnitPlatform()
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = packagedTestClasspath
+    filter { includeTestsMatching("dev.vercim.telemetrika.HttpTransportTest.snapshotDemo") }
+    testLogging.showStandardStreams = true
+    doNotTrackState("Show fresh snapshots on every run")
+}
 
 tasks.test {
     useJUnitPlatform()

@@ -1,233 +1,59 @@
-# Telemetrika
+# How a snapshot travels
 
-Текущая интеграция — Handycam. Документ фиксирует контракт Java-библиотеки и этапы пилота.
+[Integrate the client](INTEGRATION.md) · [Build and test](WORKFLOW.md)
 
-## Компоненты
+A snapshot answers a question about current state. For example, how many installations use a dark theme? Each app supplies a way to read its settings. Telemetrika reads them when a snapshot is due, sends one JSON document and remembers when the receiver accepted it.
 
-Handycam регистрирует поля и передаёт библиотеке `dev.vercim:telemetrika` адрес HTTPS-приёмника. Библиотека проверяет разрешение и интервал, собирает снимок и отправляет его в Cloudflare Worker. Код приёмника и схема Handycam находятся в `worker/`, запросы для PostHog — в `dashboard/`.
-
-## Решение о включении телеметрии
-
-Автор мода раскрывает сбор на странице скачивания. У Telemetrika нет собственного диалога при запуске. Мод может подключить общий переключатель из своего файла настроек или меню через `.enabled(() -> config.telemetryEnabled)`. Предикат опционален. При его отсутствии работающий клиент считает отправку включённой. Значение по умолчанию в конфиге выбирает мод.
-
-На Modrinth автор заполняет Contains Telemetry, указывает собираемые данные, получателей и фактический режим. Включённый по умолчанию сбор с доступным отключением соответствует Opt-out, сбор без способа отключения — Always active. [Правила раскрытия Modrinth](https://support.modrinth.com/en/articles/16567675-content-disclosures)
-
-## Сквозной сценарий
-
-После загрузки конфига приложение один раз регистрирует источники полей и вызывает `start()`. На старте библиотека проверяет сохранённый срок отправки. Если срок уже подошёл, она читает текущие значения для ближайшего запроса. Если срок ещё впереди, ждёт его в работающем приложении и читает значения тогда. Интервал по умолчанию — семь суток от последнего успешного приёма. После длительного простоя приложения первая подходящая попытка собирает один актуальный снимок.
-
-| Модуль | Ответственность | Проверяемая граница |
-| --- | --- | --- |
-| Интеграция мода | Подключение источников значений и настроек, запуск клиента | Мод выбирает режим включения и публикует описание сбора |
-| Ядро Java, dev.vercim.telemetrika | Планирование, отбор полей, чтение значений, состояние установки, JSON и HTTPS | Работает в обычном JVM-тесте без Minecraft |
-| Клиентская точка входа мода | Передача каталога конфига, метаданных игры и мода, исполнителя клиентского потока | Общий метод инициализации вызывается из каждой платформенной ветки |
-| HTTP-приёмник | Версия протокола, проверка схемы проекта, ограничение запросов, передача события в хранилище | Контракт проверяется одинаковыми JSON-примерами для Java и Worker |
-| Аналитика | Последний снимок, активность, совместимость схем, история | Маленький фиксированный набор событий даёт заранее известные числа |
-
-## Контракт клиента
-
-Builder формирует неизменяемую регистрацию. Обязательны идентификатор проекта, HTTPS endpoint и каталог состояния. `.field(name, supplier)` регистрирует ключ и функцию чтения актуального значения. Дополнительный предикат поля позволяет включать его по условию. Ядро автоматически включает обязательный `installation_id` в каждый отчёт. Некорректный URL, повтор ключа и неположительный интервал дают ошибку при сборке клиента.
-
-```java
-Telemetry telemetry = Telemetry.builder("example")
-    .endpoint(URI.create("https://telemetry.example.com/v1/snapshots"))
-    .interval(Duration.ofDays(7))
-    .stateDirectory(configDirectory)
-    .enabled(settings::isTelemetryEnabled)
-    .group("settings", general -> general
-        .field("master_intensity", settings::masterIntensity))
-    .group("experimental_features", features -> features
-        .group("feature_a", feature -> feature
-            .field("enabled", settings::isFeatureAEnabled)
-            .field("intensity", settings::featureAIntensity))
-        .group("feature_b", feature -> feature
-            .field("enabled", settings::isFeatureBEnabled)))
-    .build();
-
-telemetry.start();
+```mermaid
+flowchart LR
+    App[Java app] -->|Registers fields| Client[Telemetrika]
+    Client <-->|ID and deadlines| State[(Local state)]
+    Client -->|HTTPS POST| Receiver[Your receiver]
+    Receiver -->|HTTP status| Client
+    Receiver -.->|Handycam integration| PostHog[PostHog]
 ```
 
-По умолчанию предикаты и источники значений вызываются на рабочем потоке, поэтому они должны быть потокобезопасны и быстро читать значения из памяти. Если значения доступны только на потоке приложения, автор передаёт `.collectionExecutor(Executor)`. Ядро выполняет дисковый ввод-вывод, сериализацию и HTTP на своих рабочих потоках. Этого контракта достаточно и для обычного Java-приложения, и для Minecraft.
+The library runs on Java 17 and uses the JDK for scheduling, files and HTTPS. The receiver defines the schema. The [Worker](../worker/README.md) and [dashboard queries](../dashboard/README.md) in this repository implement the server side for Handycam.
 
-`Telemetry` реализует `AutoCloseable`. Клиент создаётся через `Telemetry.builder(String projectId)`. Аргументы для адреса, интервала и состояния — `URI`, `Duration` и `Path`. Источник значения — `Supplier<?>`, разрешение — `BooleanSupplier`. `build()` только проверяет и фиксирует настройки. `start()` запускает сформированный клиент. `close()` можно безопасно вызвать повторно. После закрытия для новой регистрации создаётся новый клиент.
+## The demo
 
-### Типы полей
+Run `./gradlew demo` or `.\gradlew.bat demo` on Windows from the repository root with JDK 25. The [demo](../src/test/java/dev/vercim/telemetrika/HttpTransportTest.java) advances a test clock while a real HTTPS server listens on `127.0.0.1`.
 
-Объект `fields` поддерживает обычные поля и вложенные группы. Значения полей — строки, boolean и конечные Java-числа типов byte, short, int, long, float и double, включая упакованные типы. Режимы передаются строками со стабильными значениями. Для регистрации группы на любом уровне используется `.group(name, configure)`. Автор явно перечисляет дочерние поля тем же методом `.field(...)`, включая опциональный предикат для каждого поля. Планировщик читает все разрешённые дочерние поля вместе с обычными полями при создании снимка.
-
-У ключей группы и обычных полей общее пространство имён верхнего уровня. Внутри каждой группы имена дочерних полей уникальны. Повтор ключа на соответствующем уровне — ошибка регистрации.
-
-Если поле отсутствует в регистрации, предикат вернул false или его не удалось проверить, ключ отсутствует и источник не вызывается. Если поле разрешено, но источник вернул null, выбросил исключение или вернул неподдерживаемое значение, в JSON записывается явный `null` для этого ключа. К неподдерживаемым значениям относятся в том числе NaN и бесконечности. Сбор остальных полей продолжается. Доступные значения, включая `false` и `0`, передаются как есть. Пустая группа пропускается. Группа с дочерним `null` содержит этот ключ.
-
-В `experimental_features` каждая функция имеет свою группу со стабильным идентификатором. Булево поле `enabled` хранит состояние функции, а рядом находятся её параметры.
-
-```json
-{
-  "experimental_features": {
-    "feature_a": {
-      "enabled": true,
-      "intensity": 1
-    },
-    "feature_b": {
-      "enabled": false
-    }
-  }
-}
-```
-
-Автор может добавлять и удалять регистрации функций между релизами, сохраняя имя группы. Пока клиент запущен, зарегистрированные источники возвращают актуальные значения. Опциональный предикат позволяет пропустить недоступное поле. При изменении смысла показателя использовать новый ключ или новую версию схемы, чтобы сохранить сопоставимость истории.
-
-### Работа планировщика
-
-1. `build()` валидирует настройку. `start()` ставит первую проверку и сразу возвращается. Повторный запуск того же активного клиента не создаёт второе расписание.
-2. Проверить `enabled`, если предикат задан. При выключенной телеметрии повторно проверить флаг через минуту. Значения полей, диск и сеть в этой ветке не используются. Ошибка предиката также отменяет попытку.
-3. В рабочем потоке проверить локальный срок и допуск к одной попытке. Если ещё рано, запланировать пробуждение к сроку. Использовать одноразовые задачи и рассчитывать следующее время по результату проверки или отправки.
-4. Когда срок подошёл, на исполнителе сбора повторно проверить `enabled`, вызвать только разрешённые источники и зафиксировать неизменяемый снимок для этой попытки. Значения читаются непосредственно для отправки, поэтому настройки, изменённые после запуска, попадут в следующий снимок. При ошибке чтения разрешённого поля записать для него `null` и продолжить сбор. Снимок с зарегистрированными ключами отправляется, даже если все значения равны `null`. Если `fields` пуст, пропустить отправку и отложить следующую проверку.
-5. В рабочем потоке сохранить UUID перед первой отправкой и выполнить один POST. Тело — JSON в UTF-8, заголовок `Content-Type: application/json`. Использовать конечные тайм-ауты и отключить редиректы. После 2xx атомарно сохранить время успеха и запланировать следующую отправку по обычному интервалу. При сбое применить правила повторных попыток.
-6. `close()` отменяет запланированные задачи, включая сбор, поставленный в очередь. Завершение приложения не создаёт отдельный снимок и не ждёт ответа от сервера. Уже переданный в транспорт запрос может дойти до приёмника. Рабочие потоки не удерживают JVM при выходе.
-
-Логи содержат код причины и HTTP-статус. Тела отчёта, ID и значения настроек в логи не попадают.
-
-### Повторные попытки отправки
-
-При сетевой ошибке, тайм-ауте или ответе 408, 429 либо 5xx один цикл отправки допускает до трёх HTTP-попыток. Предлагаемые паузы — пять минут после первого сбоя и тридцать минут после второго. Валидный `Retry-After` при 429 может отложить следующую попытку дольше. Перед каждой попыткой заново проверяются разрешения и читаются текущие значения. Отказ от отправки до HTTP-запроса не расходует сетевую попытку.
-
-После исчерпания лимита или постоянного отказа приёмника планировщик прекращает отправки до следующего запуска приложения. Тело отчёта не сохраняется, время последнего успеха не обновляется. При следующем запуске библиотека проверяет обычный интервал и действующий `Retry-After`. Когда условия позволяют отправку, она собирает свежий снимок и начинает новый цикл попыток. Успешный запрос завершает текущий цикл и возвращает планировщик к обычному интервалу. Если после 2xx запись состояния не удалась, в памяти время успеха всё равно обновляется. Между запусками в этом случае возможна повторная отправка.
-
-### Локальная отладка
-
-Для проверки Handycam запустите `npm run dev:https` в `telemetrika/worker` и `.\gradlew.bat runActiveClient` в Handycam. Gradle-клиент по умолчанию использует локальный HTTPS-приёмник. Флаг `-Ptelemetry=false` отключает отправку. Обычный `npm run dev` поднимает HTTP-приёмник для curl. [Настройка HTTPS и PostHog](../worker/README.md#run-handycam-locally)
-
-При переопределении адреса через JVM, в том числе при запуске через Gradle, Handycam хранит UUID и отметки доставки в `config/handycam-telemetry-test/telemetrika/`. При использовании встроенного адреса — в `config/telemetrika/`. В обоих случаях действует интервал семь суток. Смена адреса внутри одного каталога не сбрасывает таймер.
-
-## Локальное состояние и поставка
-
-Единица установки — один `projectId` в одном каталоге состояния. Разные проекты в одном профиле используют отдельные UUID и интервалы. Перезапуск, обновление мода и временное отключение телеметрии сохраняют состояние. Копирование каталога вместе с состоянием копирует UUID.
-
-При смене endpoint с прежними `projectId` и каталогом состояния Telemetrika использует тот же UUID. Время последней успешной отправки также сохраняется, поэтому плановая отправка на новый адрес происходит по обычному интервалу. Продолжение истории на стороне аналитики зависит от переноса предыдущих событий.
-
-Хранить версию формата, время последнего успеха, срок `Retry-After` для адреса, который его вернул, и случайный UUID v4 в служебном файле проекта. Счётчик попыток и обычные паузы между ними хранятся в памяти. Перед первой отправкой сохранить UUID и использовать его для последующих отчётов этой установки. При ошибке сохранения завершить попытку до HTTP-запроса. Запись через временный файл в том же каталоге и атомарную замену. Конкурирующие процессы в одном каталоге используют файловую блокировку без ожидания в игровом потоке. При недоступном состоянии пропустить попытку. При сбое после приёма сервером и до локальной записи возможен повтор. Гарантия доставки — best effort.
-
-## Сборка и интеграция с Handycam
-
-В Handycam Stonecutter создаёт отдельную сборку на пару Minecraft и загрузчика. В рассмотренной ревизии таких пар 18. Fabric использует Loom, Forge — ModDevGradle LegacyForge, NeoForge — ModDevGradle. У каждой пары свой конфиг сборки, включая версию Java. Например, Handycam 1.20.1 Fabric собирается на Java 17, 1.21.1 NeoForge на Java 21, а 26.3 Fabric на Java 25. [Матрица Handycam](https://github.com/vercim/handycam/blob/7b08e75e4fc8cbed5240b48107b4225c444c7746/settings.gradle.kts)
-
-Ядро поставляется как `dev.vercim:telemetrika` через Maven-реестр GitHub Packages репозитория `vercim/telemetrika`. Рекомендуемый компилятор для проекта — JDK 25 LTS, целевая версия — `--release 17` для поддержки Handycam на Minecraft 1.20.1. Ядро использует стандартные типы Java и не импортирует Minecraft, Fabric, Forge или NeoForge. Оно одинаково для всех сборок мода. Матрица Stonecutter остаётся в Handycam. [Порядок публикации пакета](WORKFLOW.md#release)
-
-Fabric, Forge и NeoForge вызывают `HandycamMod.initClient(Path dir, String loader, String modVersion)`. Метод загружает конфиг и сохраняет метаданные загрузчика и мода. На первом клиентском тике `startTelemetry(Minecraft client)` проверяет адрес, регистрирует поля и запускает клиент. Если адрес пуст, отправка пропускается. Версия Minecraft берётся из запущенной игры. Сбор полей выполняется через `.collectionExecutor(client::execute)`, при остановке вызывается `close()`.
-
-Gradle Handycam скачивает закреплённую версию Maven-пакета, переносит классы в собственное пространство имён мода и включает их в итоговый JAR каждой цели. Проверять нужно именно публикуемые артефакты. На Fabric это `loomx.modJar`, на Forge `reobfJar`, на NeoForge `jar`. Приёмка включает всю матрицу Handycam и запуск как минимум 1.20.1 Fabric, 1.20.1 Forge, старой и новой веток NeoForge по обе стороны смены подписки на события в 1.21.10 и актуального Fabric. [Fabric](https://github.com/vercim/handycam/blob/7b08e75e4fc8cbed5240b48107b4225c444c7746/build.fabric.gradle.kts), [Forge](https://github.com/vercim/handycam/blob/7b08e75e4fc8cbed5240b48107b4225c444c7746/build.forge.gradle.kts), [NeoForge](https://github.com/vercim/handycam/blob/7b08e75e4fc8cbed5240b48107b4225c444c7746/build.neoforge.gradle.kts)
-
-## Протокол и схема проекта
-
-Версия протокола задана в пути `/v1/snapshots`. Обязательные поля верхнего уровня: project_id, installation_id и fields. При отсутствующем, null или некорректном UUID v4 приёмник возвращает HTTP 400 до передачи в аналитику. Время приёма назначает сервер. Схема проекта задаёт допустимые ключи, типы и ограничения значений, включая дочерние поля каждой группы. Разрешённые поля внутри `fields` допускают явный `null`, который сохраняется при проверке и обработке снимка.
-
-### Какие поля нужны по исходному плану
-
-| Задача | Минимальные данные в снимке |
+| Day | What happens |
 | --- | --- |
-| Распределения по Minecraft, загрузчику и версии мода | `minecraft_version`, `loader`, `mod_version` |
-| Доля установок с включённой или выключенной экспериментальной функцией | Поле `enabled` в группе каждой функции и `config_version` |
-| Распределение общей интенсивности | `settings.master_intensity` и `config_version` |
+| 0 | The client sends `"theme":"light"`. The server responds with `204`. |
+| 6 | The theme changes to dark. No request is due yet. |
+| 7 | The client reads the setting again and sends `"theme":"dark"`. |
 
-Installation ID позволяет выделить последнее известное состояние установки для каждого среза. Для доли включённых функций параметры отдельных эффектов не нужны. Число интенсивности нужно для графика распределения общей интенсивности. Отдельный параметр эффекта стоит регистрировать, когда для него определён вопрос аналитики.
+Compare the two `installation_id` values. They match. Counting requests would give each theme one vote. Taking the latest snapshot per installation gives one installation using dark mode. The [Handycam overview](../dashboard/README.md) uses the same approach.
 
-### Поля снимка Handycam
+Each demo run starts with a fresh temporary directory. In your app, reuse the state directory to preserve the ID and schedule across restarts.
 
-| Поле | Источник | Первый график |
-| --- | --- | --- |
-| `minecraft_version` | Версия запущенной игры | Установки по версиям Minecraft |
-| `loader` | Клиентская ветка, `fabric`, `forge` или `neoforge` | Установки по загрузчикам и по парам Minecraft + загрузчик |
-| `mod_version` | Метаданные запущенного Handycam | Установки по версиям мода и доля обновившихся со временем |
-| `config_version` | `HandycamConfig.configVersion` после миграции | Фильтр для графиков настроек |
-| `settings.master_intensity` | `HandycamConfig.masterIntensity` | Средняя общая интенсивность по версиям конфига |
-| `experimental_features` | Переключатели и параметры `walk_bob`, `bow_draw_tilt` и `bow_crosshair_shrink` | Установки по включённым функциям |
+## Follow one delivery
 
-Handycam передаёт метаданные клиента и настройки после миграции конфига до схемы 4. `telemetryEnabled` управляет отправкой. При любом составе полей верхний уровень содержит обязательные `project_id` и `installation_id`. [Тестовый пример снимка](../src/test/resources/test.json)
+1. **Register.** [Telemetry](../src/main/java/dev/vercim/telemetrika/Telemetry.java) freezes field names, suppliers and settings at `build()`. The app keeps ownership of the values. `start()` queues the first check on a [daemon thread](../src/main/java/dev/vercim/telemetrika/Worker.java) and returns. Calling it twice leaves one schedule.
+2. **Check permission and timing.** [Delivery](../src/main/java/dev/vercim/telemetrika/Delivery.java) checks `enabled` before touching disk. If allowed, it locks the project state and checks the latest applicable deadline. If the deadline is in the future, the worker releases the lock and schedules a wake-up for that time. A month offline results in one current snapshot when the app returns.
+3. **Collect.** When due, the client checks permission again and [reads the fields](../src/main/java/dev/vercim/telemetrika/Fields.java). An app executor can run this step on the game or UI thread. The worker waits for the result. A disallowed field disappears, a failed read produces `null` and an empty group disappears.
+4. **Send.** The worker saves a new installation ID before the first POST. [SnapshotJson](../src/main/java/dev/vercim/telemetrika/SnapshotJson.java) encodes the registered values. [HttpTransport](../src/main/java/dev/vercim/telemetrika/HttpTransport.java) sends UTF-8 JSON with a five-second connect timeout, a ten-second request timeout and redirects disabled.
+5. **Reschedule.** The status and any applicable `Retry-After` determine the next check. The worker releases the lock before sleeping. `close()` cancels queued work. A request already handed to the transport may still arrive.
 
-Пример части снимка Handycam с настройками после применения миграций конфига.
+## Delivery outcomes
 
-```json
-{
-  "project_id": "handycam",
-  "installation_id": "701c5de9-0753-4cb5-a26a-32817bbcb017",
-  "fields": {
-    "config_version": 4,
-    "settings": {
-      "master_intensity": 1.6
-    },
-    "experimental_features": {
-      "walk_bob": {
-        "enabled": true,
-        "intensity": 2.5,
-        "frequency": 0.9,
-        "vertical_multiplier": 2.0,
-        "sprint_multiplier": 2.2
-      },
-      "bow_draw_tilt": {
-        "enabled": false
-      },
-      "bow_crosshair_shrink": {
-        "enabled": false,
-        "amount": 0.75
-      }
-    }
-  }
-}
-```
+| Result | Next step |
+| --- | --- |
+| Disabled or permission check failed | Check again in one minute. A failed initial check skips disk, fields and network. |
+| State locked or unavailable, empty snapshot or rejected collection task | Recheck in one minute. No HTTP attempt spent. |
+| Any `2xx` | Save `last_success`, reset the retry count and wait the configured interval (seven days by default). |
+| Network error, timeout, `408`, `429` or `5xx` | Retry after five minutes, then thirty minutes. On `429` a later [Retry-After](../src/main/java/dev/vercim/telemetrika/RetryAfter.java) takes precedence. |
+| Third consecutive failed HTTP attempt or any other status | Stop scheduling for this client. A new client checks saved deadlines again. |
 
-В исходниках Handycam схема 4 меняет прежнее значение masterIntensity при миграции. Это конкретная причина группировать распределения по config_version. Имена протокола фиксирует автор мода, переименование Java-поля самостоятельно их не меняет.
+Each attempt reads fresh values and checks permission again. There is no queue of past snapshots. A lost response or a failed state write after acceptance can cause a duplicate. This makes periodic snapshots useful for estimating usage and unsuitable for counting every action.
 
-Реестр приёмника задаёт проект, ключи, типы и допустимые диапазоны для каждой поддерживаемой схемы. Сначала расширяется приёмник, затем выпускается мод. Старые схемы остаются доступными, пока принимаются их отчёты. Когда config_version скрыта, значения можно проверить по общим безопасным ограничениям проекта, а настройки исключить из графиков по схеме. Версия wire-протокола, версия конфига и версия мода меняются независимо.
+## What survives a restart
 
-Worker принимает ограниченное по байтам тело, проверяет тип содержимого, JSON и схему, применяет лимиты, затем ожидает подтверждения приёма от аналитического сервиса. 2xx означает принятие. Невалидные данные получают 4xx, временная ошибка downstream — 5xx. Ключ PostHog хранится в окружении Worker. Пересылать только разрешённые свойства, исключив заголовки исходного запроса и IP игрока. В интеграционном тесте отдельно проверить итоговое событие, включая автоматические свойства аналитического сервиса.
+[StateStore](../src/main/java/dev/vercim/telemetrika/StateStore.java) uses `<stateDirectory>/telemetrika/<hash-of-project-id>.properties`. The file holds a format version, a random UUID v4, the last success and any outstanding per-endpoint rate limits. Ordinary retry delays and attempt counts live in memory.
 
-Приёмник пилота находится в `worker/` и обслуживает `POST /v1/snapshots`. Он принимает до 4 КиБ и использует привязку Cloudflare Rate Limiting. В PostHog отправляется событие `telemetrika_snapshot` с отдельным UUID события и исходными полями в `properties.fields`. Ответ `204` требует подтверждения события по его UUID через Capture v1. Настройка проекта и проверка сохранённого события описаны в [инструкции Worker](../worker/README.md).
-
-## Семантика дашборда
-
-Обзор учитывает события с логическим `authorized: true`. Запрос сначала применяет фильтры PostHog по дате и свойствам, затем выбирает последний подходящий снимок каждой установки. По умолчанию для обзора рекомендуется период 30 дней. Если в выбранном снимке поле отсутствует или равно `null`, значение из прежних снимков не подставляется.
-
-История активности использует скользящее окно 30 суток для каждой точки и учитывает события до начала выбранного периода. Неполные окна отмечаются как `partial`. Отдельный запрос `unauthorized-snapshots` считает события без логического `authorized: true`, включая локальные проверки. [Запросы дашборда](../worker/README.md#posthog-dashboard)
-
-Отключение телеметрии прекращает новые отправки, предыдущий снимок естественно выходит из окна активности.
-
-## Порядок реализации и приёмка
-
-### Первый этап
-
-1. Создать обычный Gradle-проект на Java с Gradle Wrapper и пакетом `dev.vercim.telemetrika`. Результат — один библиотечный JAR. Настроить целевую Java 17.
-2. Реализовать билдер, проверку регистрации и сбор неизменяемого снимка. Сначала проверить JSON, группы, `null` и работу предикатов на обычных источниках данных.
-3. Реализовать локальное состояние и планировщик. Часы и постановку задач сделать доступными внутренним тестам. Проверить расписание, перезапуски, остановку и параллельные попытки.
-4. Подключить HTTP-транспорт и проверить полный путь от `start()` до тела запроса и локальной отметки успеха. Для тестов использовать локальный приёмник без внешнего сервиса.
-5. Добавить в README минимальный пример Java-подключения и команду запуска тестов.
-
-### Приёмка ядра
-
-Проверить публичный интерфейс с управляемыми часами, тестовым планировщиком и локальным приёмником. Если срок ещё не подошёл, источники полей не вызываются. Изменение значения между запуском и сроком должно отразиться в теле запроса. Закрытие клиента до срока или до исполнения задачи сбора не вызывает источники и не инициирует HTTP-запрос. Также проверить повторный старт, отключение и повторное включение, выключенные поля с бросающим исключение поставщиком, пустой снимок, точную границу интервала, сохранение ID и срока между запусками, запуск после нескольких пропущенных интервалов, отказ записи, тайм-аут и 429. Проверить наличие Installation ID в отправленном JSON. Запустить проверки итогового JAR на Java 17 и 25.
-
-Для полей проверить сохранение false и нуля, явный null при исключении или недопустимом значении, отправку остальных полей того же снимка и отклонение повторов ключей при регистрации. Для групп проверить несколько флагов в одном JSON-объекте, различие false, null и отсутствующего ключа, пропуск пустой группы. Проверить отправку снимка, где все допустимые поля имеют null.
-
-Проверить смену endpoint с тем же проектом и каталогом состояния. До окончания интервала запросов нет, а первый плановый отчёт на новый адрес содержит прежний UUID. Два проекта в одном каталоге и один проект в двух отдельных каталогах получают независимые UUID.
-
-Для повторных попыток проверить три сетевых сбоя подряд, отсутствие четвёртой попытки в том же запуске, новый снимок после перезапуска, возврат к обычному интервалу после успеха и соблюдение действующего `Retry-After` между запусками для того же endpoint.
-
-### Приёмка пилота Handycam
-
-1. Согласовать схему пилота и подключить Handycam после миграции конфига. Проверить игровой поток, конфиг и матрицу сборок.
-2. Подключить пример Worker и проверить контракт от запроса до сохранённого события, включая отсутствие IP и отклонение запросов с отсутствующим или некорректным ID. Проверить, что недоступность PostHog приводит к ответу об ошибке.
-3. Собрать дашборд пилота Handycam. Приёмочные данные должны включать смену версии, скрытие поля, смену схемы и выход установки из 30-дневного окна.
-
-### Выпуск Handycam
-
-Production использует отдельный Worker. Тестовые снимки отправляйте через локальный или тестовый Worker. Рабочий приёмник помечает каждый валидный снимок как `authorized: true`. Релизная сборка Handycam встраивает проверенный HTTPS-адрес и использует версию Maven-пакета из `gradle.properties` мода. Пользователь может выключить телеметрию в настройках Handycam. [Порядок развёртывания Worker](../worker/README.md#deploy-the-handycam-production-receiver)
-
-### На будущее
-
-Подключение других модов, включая Drag It! и Ticks, отложено до отдельного решения. При расширении можно начать с версий Minecraft, загрузчика и мода. Тогда же проверить совместную загрузку двух встроенных версий ядра и оценить, стоит ли вынести общие вызовы загрузчиков в адаптеры.
-
-## Первый снимок Handycam
-
-Пилот использует `project_id` `handycam` и передаёт версии клиента и настройки камеры. Клиент запускается на первом клиентском тике после загрузки и миграции конфига. На этом же игровом потоке выполняется сбор полей.
-
-В новом конфиге и в конфиге без `telemetryEnabled` флаг включён. Сохранённое `"telemetryEnabled": false` в `config/handycam.json` отключает отправку. Сборка берёт адрес приёмника из параметра Gradle `telemetrikaEndpoint`. Для проверки на другом приёмнике адрес можно переопределить JVM-свойством `handycam.telemetry.endpoint`.
+- Changing the endpoint preserves the installation ID and the last success. Each endpoint has its own `429` deadline.
+- Changing the project or starting with an empty directory creates a separate installation. Copying a profile with its state copies its ID.
+- A separate `.lock` file coordinates competing processes during collection and delivery. A temporary file and atomic replacement protect the state during writes.
+- If the initial ID cannot be saved, the client skips the POST. If a later success cannot be saved, the running client still observes the interval.
