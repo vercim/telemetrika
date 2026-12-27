@@ -30,7 +30,7 @@ class WireContractTest {
                 .field("minecraft_version", () -> "1.0")
                 .field("loader", () -> "fabric")
                 .field("mod_version", () -> "1.0.0")
-                .field("config_version", () -> 4)
+                .field("config_version", () -> 5)
                 .group("settings", settings -> settings.field("master_intensity", () -> 1.6f))
                 .group("experimental_features", features -> features
                         .group("walk_bob", walkBob -> walkBob

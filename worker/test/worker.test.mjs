@@ -100,13 +100,15 @@ test("preserves explicit null and absent fields", async () => {
   assert.equal((await worker.fetch(request(JSON.stringify({ ...snapshot, fields })), env)).status, 204);
 });
 
-test("accepts Handycam config versions 4 and 5, version-only snapshots and legacy settings", async () => {
+test("preserves Handycam config versions from 5 onward and accepts partial snapshots", async () => {
   const { minecraft_version, loader, mod_version } = snapshot.fields;
+  const { config_version, ...legacyFields } = legacySnapshot.fields;
   const samples = [
     { ...snapshot, fields: { minecraft_version, loader, mod_version } },
     snapshot,
-    { ...snapshot, fields: { ...snapshot.fields, config_version: 5 } },
-    legacySnapshot,
+    { ...snapshot, fields: { ...snapshot.fields, config_version: 6 } },
+    { ...snapshot, fields: { ...snapshot.fields, config_version: 42 } },
+    { ...legacySnapshot, fields: legacyFields },
     { ...snapshot, fields: { experimental_features: { walk_bob: false, feature_a: true } } },
   ];
   const captured = [];
@@ -124,7 +126,8 @@ test("accepts Handycam config versions 4 and 5, version-only snapshots and legac
 test("rejects invalid setting values and undeclared settings", async () => {
   const worker = createWorker(noCapture);
   for (const fields of [
-    { config_version: 6 }, { config_version: "4" }, { telemetry_enabled: true },
+    { config_version: 4 }, { config_version: 5.5 }, { config_version: "5" },
+    { config_version: Number.MAX_SAFE_INTEGER + 1 }, { telemetry_enabled: true },
     { settings: {} }, { settings: { intensity: 1 } }, { settings: { master_intensity: "1.6" } },
     { settings: { master_intensity: -1 } }, { settings: { master_intensity: 1001 } },
     { experimental_features: [] }, { experimental_features: { walk_bob: [] } },

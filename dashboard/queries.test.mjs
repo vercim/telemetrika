@@ -80,6 +80,18 @@ test("groups installations by reported experimental feature states", (t) => {
   ]);
 });
 
+test("groups intensity by the latest config version for each installation", (t) => {
+  const run = runQueries(t, [
+    { id: "updated", timestamp: subtractDays(asOf, 1), fields: { config_version: 5, settings: { master_intensity: 1 } } },
+    { id: "updated", timestamp: asOf, fields: { config_version: 6, settings: { master_intensity: 2 } } },
+    { id: "steady", timestamp: asOf, fields: { config_version: 5, settings: { master_intensity: 1.6 } } },
+  ]);
+  assert.deepEqual(run("master-intensity"), [
+    { config_version: 5, average_master_intensity: 1.6 },
+    { config_version: 6, average_master_intensity: 2 },
+  ]);
+});
+
 test("uses the last complete snapshot for each installation and keeps settings separated by schema", (t) => {
   const run = runQueries(t, [
     { id: "updated", timestamp: "2026-05-20T00:00:00.000Z", fields: { minecraft_version: "1.21.4", mod_version: "2.0", config_version: 3, effects_enabled: true, master_intensity: 1.4 } },

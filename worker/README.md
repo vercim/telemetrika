@@ -27,9 +27,9 @@ The [PostHog adapter](src/posthog.mjs) assigns the receipt time and a new event 
 
 Client metadata includes `minecraft_version`, `mod_version` and `loader` (`fabric`, `forge` or `neoforge`).
 
-Handycam reports `config_version` and camera settings from the loaded, migrated config. The receiver accepts config versions 4 and 5. `settings` contains `master_intensity`. `experimental_features` contains one object per feature (`walk_bob`, `bow_draw_tilt`, and `bow_crosshair_shrink`) with its `enabled` flag and any feature-specific parameters. The receiver validates the allowed keys, types, and numeric range of 0–1000. The collector reports `null` for out-of-range numbers. See the [complete test snapshot](../src/test/resources/test.json).
+Handycam reports `config_version` and camera settings from the loaded, migrated config. The receiver accepts integer config versions from 5 onward. A new version number alone requires no schema change. Add new telemetry fields to the receiver before shipping them in Handycam. `settings` contains `master_intensity`. `experimental_features` contains one object per feature (`walk_bob`, `bow_draw_tilt`, and `bow_crosshair_shrink`) with its `enabled` flag and any feature-specific parameters. The receiver validates the allowed keys, types, and numeric range of 0–1000. The collector reports `null` for out-of-range numbers. See the [complete test snapshot](../src/test/resources/test.json).
 
-The receiver also accepts earlier version-only snapshots, legacy Boolean values in `experimental_features`, and the former top-level intensity and effect settings. See the [legacy settings fixture](test/test.json).
+The receiver also accepts earlier version-only snapshots, legacy Boolean values in `experimental_features`, and the former top-level intensity and effect settings. The [legacy settings fixture](test/test.json) illustrates the old format. Its config version 4 is rejected.
 
 ## Add a project
 
