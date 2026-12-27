@@ -116,7 +116,7 @@ const projects = new Map([
     ["minecraft_version", isVersion],
     ["loader", (value) => ["fabric", "forge", "neoforge"].includes(value)],
     ["mod_version", isVersion],
-    ["config_version", (value) => value === 4 || value === 5],
+    ["config_version", (value) => Number.isSafeInteger(value) && value >= 5],
     ["settings", (value) => matchesFields(value, settings)],
     ["experimental_features", isExperimentalFeatures],
     ["effects_enabled", isBoolean],
