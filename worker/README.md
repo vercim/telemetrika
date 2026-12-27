@@ -1,20 +1,52 @@
-# Telemetrika receiver
+# Handycam snapshot receiver
 
-The Cloudflare Worker handles `POST /v1/snapshots` for Handycam (`handycam`). It accepts up to 4 KiB of UTF-8 JSON and requires a UUID v4. Client metadata includes `minecraft_version`, `mod_version`, and one of `fabric`, `forge` and `neoforge` as `loader`. A snapshot must report at least one field. Each field may be missing or explicitly `null`.
+This optional Cloudflare Worker accepts `POST /v1/snapshots` for `handycam`, checks the payload and forwards one event to PostHog. The [Java client](../docs/INTEGRATION.md) can also use your own HTTPS server.
+
+[Run the tests](#verify-locally) · [Add a project](#add-a-project) · [Run Handycam](#run-handycam-locally) · [Test deployment](#deploy-a-hosted-test-worker-optional) · [Production](#deploy-the-handycam-production-receiver) · [Dashboard](../dashboard/README.md)
+
+## Request and response
+
+Send up to 4 KiB of uncompressed UTF-8 JSON with `Content-Type: application/json`. The top-level keys must be exactly `project_id`, `installation_id` (UUID v4) and `fields` (a nonempty object). Individual fields may be absent or explicitly `null`.
+
+| HTTP status | Meaning |
+| --- | --- |
+| `204` | PostHog acknowledged this event UUID with `ok` or `warning` |
+| `400` | Invalid JSON or a snapshot that fails the [project schema](src/schema.mjs) |
+| `404`, `405` | Wrong path or method |
+| `413`, `415` | Oversized body or unsupported media type or encoding |
+| `429` | Rate limit reached. The Worker sends `Retry-After: 60` |
+| `503` | Rate limiter unavailable, invalid analytics configuration or missing downstream acknowledgement |
+
+The [rate limit binding](wrangler.jsonc) allows 60 requests per minute per source at each Cloudflare location. Reserve distinct namespace IDs in your Cloudflare account before deploying.
+
+The [PostHog adapter](src/posthog.mjs) assigns the receipt time and a new event UUID. It sends `telemetrika_snapshot` via [Capture v1](https://posthog.com/docs/api/capture-v1) with `project_id:installation_id` as the distinct ID. `properties.fields` preserves the reported values.
+
+**Keep valid test traffic away from production.** The production Worker marks every accepted snapshot with `properties.authorized: true`. This includes fixtures. Local and hosted test Workers omit the marker. Never set it on synthetic events sent directly to PostHog.
+
+## Handycam fields
+
+Client metadata includes `minecraft_version`, `mod_version` and `loader` (`fabric`, `forge` or `neoforge`).
 
 Handycam reports `config_version` and camera settings from the loaded, migrated config. The receiver accepts config versions 4 and 5. `settings` contains `master_intensity`. `experimental_features` contains one object per feature (`walk_bob`, `bow_draw_tilt`, and `bow_crosshair_shrink`) with its `enabled` flag and any feature-specific parameters. The receiver validates the allowed keys, types, and numeric range of 0–1000. The collector reports `null` for out-of-range numbers. See the [complete test snapshot](../src/test/resources/test.json).
 
 The receiver also accepts earlier version-only snapshots, legacy Boolean values in `experimental_features`, and the former top-level intensity and effect settings. See the [legacy settings fixture](test/test.json).
 
-The example Cloudflare binding limits requests to 60 per minute per source at each Cloudflare location. The Worker returns `429` with `Retry-After: 60` when that binding rejects a request. Reserve a unique rate-limit namespace in your Cloudflare account before deploying.
+## Add a project
 
-The Worker assigns a timestamp at receipt and sends `telemetrika_snapshot` through [PostHog Capture v1](https://posthog.com/docs/api/capture-v1). The event carries a fresh UUID and uses `project_id:installation_id` as its distinct ID. Its `properties.fields` preserves the snapshot as received. The Worker returns `204` after the matching event receives an `ok` or `warning`. An unreachable service, timeout, or missing or negative acknowledgement returns `503`.
+In your own copy of [src/schema.mjs](src/schema.mjs), register a project in `projects`. This entry accepts the basic [theme example](../docs/INTEGRATION.md#receive-a-snapshot).
 
-The production Worker adds `properties.authorized: true` to every validated snapshot it receives, including test fixtures. Statistics queries require the boolean `true`, so legacy and test events without it are excluded from counts and history.
+```js
+projects.set("my-app", new Map([
+  ["theme", value => value === "light" || value === "dark"],
+]));
+```
 
-Never set `properties.authorized: true` on a test event, including when sending directly to PostHog. Send valid test snapshots only to the test Worker or a local Worker started with `npm run dev`. Both omit the marker.
+Place it after the `projects` declaration. `matchesFields` already accepts explicit `null` for known keys and rejects unknown keys. Add validators for every extra field and group before enabling them in the client.
 
-After deploying the updated Worker, regenerate the SQL with `node dashboard/build.mjs` and replace the saved queries in PostHog. Use `dashboard/build/unauthorized-snapshots.sql` as a number insight. It counts snapshots across the PostHog project without the boolean marker. Add a `timestamp` condition in the SQL editor to restrict the time range.
+1. Test allowed, missing, invalid and unknown fields in [worker.test.mjs](test/worker.test.mjs). Keep shared fixture IDs as `test` and substitute your project ID at the receiver boundary.
+2. Run the [local checks](#verify-locally). Configure a separate PostHog test project for manual delivery.
+3. Choose your own Worker names, rate-limit namespaces and regional settings in [wrangler.jsonc](wrangler.jsonc). Deploy to your account and give the client the final HTTPS URL including `/v1/snapshots`.
+4. Check the event in PostHog before adapting the [dashboard](../dashboard/README.md) to your fields. Keep the production marker off in test environments.
 
 ## Verify locally
 
@@ -44,18 +76,21 @@ Before accepting player traffic, enable [Discard client IP data](https://posthog
 
 ## Run Handycam locally
 
-Use Node.js 24 and run `npm ci` in `worker/` on first setup. With sibling checkouts, put the private key `loopback-key.pem`, certificate `loopback.pem` valid for IP `127.0.0.1`, and Java truststore `game-cacerts` under `handycam/.gradle/telemetry-local/`. Import the certificate into a copy of the game JDK's `lib/security/cacerts` to create the truststore.
+Use sibling checkouts of Telemetrika and a Handycam revision with telemetry support. Run `npm ci` in `worker/` with Node.js 24 on first setup. Place these files in `handycam/.gradle/telemetry-local/`.
 
-1. In `telemetrika/worker`, run `npm run dev:https`. Wait for `Ready on https://127.0.0.1:8787`.
-2. In Handycam, run `.\gradlew.bat runActiveClient` on Windows or `./gradlew runActiveClient` on macOS/Linux. Enable **General → Telemetry**. Gradle clients use the local receiver by default. Pass `-Ptelemetry=false` to skip delivery.
-3. At the main menu, look for `Handycam telemetry snapshot sent (HTTP 204)` in `logs/latest.log`. Check the event in PostHog using the installation ID described below. A successful send starts a seven-day interval for that profile.
+- `loopback-key.pem` and `loopback.pem` — private key and certificate valid for IP `127.0.0.1`.
+- `game-cacerts` — a copy of the game JDK's `lib/security/cacerts` with that certificate imported.
 
-Both commands below bind to loopback and omit `authorized`. Valid snapshots can still reach a cloud PostHog project.
+**Check the destination before starting.** Both local commands bind to loopback and omit `authorized`. Valid snapshots can still reach a cloud PostHog project. Set [test credentials](#connect-a-posthog-test-project) explicitly in `.dev.vars`.
 
 | Command | Use | PostHog configuration |
 | --- | --- | --- |
 | `npm run dev` | HTTP validation with curl | Wrangler defaults, no explicit production file |
 | `npm run dev:https` | HTTPS for Handycam | `.dev.vars` if present, otherwise `.env.production` if present |
+
+1. In `telemetrika/worker`, run `npm run dev:https`. Wait for `Ready on https://127.0.0.1:8787`.
+2. In Handycam, run `.\gradlew.bat runActiveClient` on Windows or `./gradlew runActiveClient` on macOS/Linux. Enable **General → Telemetry**. Gradle clients use the local receiver by default. Pass `-Ptelemetry=false` to skip delivery.
+3. At the main menu, look for `Handycam telemetry snapshot sent (HTTP 204)` in `logs/latest.log`. Check the event in PostHog using the installation ID in `config/handycam-telemetry-test/telemetrika/*.properties`. A successful send starts a seven-day interval for that profile. Changing the port or URL preserves the schedule. A packaged endpoint without a JVM override uses `config/telemetrika/` instead.
 
 Only run one receiver on port 8787. If Wrangler reports a different HTTPS port, replace `8787` in `-PtelemetryEndpoint=https://127.0.0.1:8787/v1/snapshots` and pass it to Gradle. Handycam's `verifyTelemetry` task uses its own temporary HTTPS server and does not require Wrangler.
 
@@ -94,7 +129,7 @@ $testUrl = 'https://telemetrika-receiver-test.YOUR_SUBDOMAIN.workers.dev/v1/snap
 curl.exe -i -H 'Content-Type: application/json' --data-binary '{}' $testUrl
 ```
 
-Launch Handycam in a fresh test profile with `-Dhandycam.telemetry.endpoint=HTTPS_URL` and the game's standard JVM truststore. At the main menu it should send a snapshot. Confirm the new `telemetrika_snapshot` in PostHog and check the version and loader fields, schema 4 settings, and absence of IP and geolocation properties. [PostHog dashboard](#posthog-dashboard)
+Launch Handycam in a fresh test profile with `-Dhandycam.telemetry.endpoint=HTTPS_URL` and the game's standard JVM truststore. At the main menu it should send a snapshot. Confirm the new `telemetrika_snapshot` in PostHog and check the version and loader fields, settings for the reported config version, and absence of IP and geolocation properties. [PostHog dashboard](#posthog-dashboard)
 
 ## Deploy the Handycam production receiver
 
@@ -122,17 +157,4 @@ Production application logs record the status and reason for receiver and ingest
 
 ## PostHog dashboard
 
-Run these commands from the repository root with Node.js 24.
-
-```sh
-node --test dashboard/queries.test.mjs
-node dashboard/build.mjs
-```
-
-Save the queries from `dashboard/build/` as SQL insights on the Handycam dashboard. Set the overview to Last 30 days. Overview reports select the latest snapshot per installation after applying PostHog's date and property filters. Use the bound keys such as `project_id`, `installation_id`, `fields.loader`, `fields.minecraft_version`, and `fields.mod_version`. PostHog reports an error if an active filter has no binding.
-
-Master intensity averages `settings.master_intensity` by `config_version`. Each installation with a numeric intensity contributes one value from its latest matching snapshot.
-
-Experimental features reads the `enabled` field in each feature object. The `All disabled` segment counts installations whose reported experimental features are all explicitly disabled.
-
-Activity history uses a bounded date range to place points at the selected interval. It applies the bound event property filters to each rolling 30-day window, including snapshots before the selected start date. Coverage uses the first authorized snapshot regardless of the property filters. Windows with insufficient history are labeled `partial`. Use a bounded date range such as Last 30 days for this tile when the dashboard uses All time.
+[Generate the SQL and interpret the eight reports](../dashboard/README.md). Local and test events appear in the diagnostic count and are excluded from production reports.

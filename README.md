@@ -1,57 +1,34 @@
 # Telemetrika
 
-Telemetrika takes snapshots of values you register and sends them over HTTPS. It runs on Java 17 and newer without runtime dependencies.
+![What does it do](https://cdn.modrinth.com/data/cached_images/31094aa33a38945cfdb386bd0028260ed83275fc_0.webp)
 
-## Install
+Telemetrika sends periodic JSON snapshots from Java apps and Minecraft mods to your HTTPS endpoint. You choose the fields. The client handles scheduling, retries and a stable ID for each installation.
 
-Add the GitHub Packages registry and dependency to `build.gradle.kts`.
+The [Handycam](https://github.com/vercim/handycam) integration shows which Minecraft versions and camera settings are in use. A [Cloudflare Worker](worker/README.md) validates snapshots and forwards them to PostHog for [analysis](dashboard/README.md).
 
-```kotlin
-repositories {
-    maven {
-        name = "githubPackages"
-        url = uri("https://maven.pkg.github.com/vercim/telemetrika")
-        content { includeModule("dev.vercim", "telemetrika") }
-        credentials(PasswordCredentials::class)
-    }
-}
+**Try it locally** with `./gradlew demo` or `.\gradlew.bat demo` on Windows. Watch a theme change across two local HTTPS requests a simulated week apart. [Разбор на русском](docs/WALKTHROUGH.ru.md)
 
-dependencies {
-    implementation("dev.vercim:telemetrika:0.1.1")
-}
-```
+![Dependencies](https://cdn.modrinth.com/data/cached_images/78f018e94dabc1d8158865367fc8c3952ceb20a0_0.webp)
 
-Set `githubPackagesUsername` and `githubPackagesPassword` in `~/.gradle/gradle.properties`. Use your GitHub username and a [classic token with `read:packages`](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-gradle-registry#authenticating-to-github-packages) from an account with access to this repository.
+Java 17+ with no runtime dependencies. [Add the JAR or use GitHub Packages](docs/INTEGRATION.md#install).
 
-## Use
-
-Start the client after your app loads its settings.
+![Configuration](https://cdn.modrinth.com/data/cached_images/7aa3b7a2f33b1a990f5c964f67d63890f61b65a1_0.webp)
 
 ```java
-import dev.vercim.telemetrika.Telemetry;
-import java.net.URI;
-import java.nio.file.Path;
-
 var telemetry = Telemetry.builder("my-app")
     .endpoint(URI.create("https://telemetry.example.com/v1/snapshots"))
     .stateDirectory(Path.of("config"))
     .enabled(settings::telemetryEnabled)
-    .field("mode", settings::mode)
+    .field("theme", settings::theme)
     .build();
 
 telemetry.start();
 ```
 
-Call `telemetry.close()` on shutdown. The default interval is seven days from the last successful response. Pass `.collectionExecutor(executor)` if field values must be read on your app thread.
+Start after settings load and call `telemetry.close()` on shutdown. The first snapshot is due immediately on a new installation. Each success starts a seven-day interval by default.
 
-The endpoint receives a JSON POST with `project_id`, `installation_id`, and `fields`. The [receiver guide](worker/README.md) shows the Handycam setup.
+![Important](https://cdn.modrinth.com/data/cached_images/a00b60dec758b6e059c69cacb4cb278b9ee1d1b9_0.webp)
 
-## Local Handycam testing
+Bring your own receiver. The included Worker accepts Handycam only. Explain what you collect and give users control through `.enabled(...)`.
 
-For the game, use [the HTTPS Worker and Gradle shortcut](worker/README.md#run-handycam-locally). For HTTP validation with curl, use [the standalone Worker](worker/README.md#verify-locally).
-
-## Build
-
-Run `./gradlew build`, or `.\gradlew.bat build` on Windows, to build and test the JAR. [Development workflow](docs/WORKFLOW.md)
-
-Found a bug? [Open an issue](https://github.com/vercim/telemetrika/issues).
+[Integration guide](docs/INTEGRATION.md) · [How it works](docs/ARCHITECTURE.md) · [Development](docs/WORKFLOW.md) · [Report an issue](https://github.com/vercim/telemetrika/issues) · [MIT license](LICENSE)
