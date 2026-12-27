@@ -10,6 +10,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,6 +42,53 @@ class HttpTransportTest {
     @AfterEach
     void restoreDefaultTls() {
         SSLContext.setDefault(previousTls);
+    }
+
+    @Test
+    void snapshotDemo() throws Exception {
+        var theme = new AtomicReference<>("light");
+        var requests = new LinkedBlockingQueue<LoopbackReceiver.Request>();
+        try (var receiver = new LoopbackReceiver(exchange -> {
+            try (exchange) {
+                requests.add(LoopbackReceiver.Request.read(exchange));
+                exchange.sendResponseHeaders(204, -1);
+            }
+        })) {
+            SSLContext.setDefault(receiver.tls());
+            try (var telemetry = Telemetry.builder("test")
+                    .endpoint(receiver.endpoint())
+                    .stateDirectory(stateDirectory)
+                    .field("theme", theme::get)
+                    .build(clock, worker, new HttpTransport())) {
+                telemetry.start();
+                worker.runReady();
+                var first = requests.remove();
+                System.out.println("Day 0: " + first.method() + " " + first.path());
+                System.out.println(first.body());
+
+                worker.advance(Duration.ofDays(6));
+                theme.set("dark");
+                assertTrue(requests.isEmpty());
+                System.out.println("Day 6: Theme changed. No snapshot due yet.");
+
+                worker.advance(Duration.ofDays(1));
+                var next = requests.remove();
+                System.out.println("Day 7: " + next.method() + " " + next.path());
+                System.out.println(next.body());
+                try (var locked = new StateStore(stateDirectory, "test").tryOpen()) {
+                    assertNotNull(locked);
+                    var state = locked.read();
+                    assertEquals(clock.instant(), state.lastSuccess());
+                    String snapshot = """
+                            {"project_id":"test","installation_id":"%s","fields":{"theme":"%s"}}
+                            """.strip();
+                    assertEquals(snapshot.formatted(state.installationId(), "light"), first.body());
+                    assertEquals(snapshot.formatted(state.installationId(), "dark"), next.body());
+                }
+                assertTrue(requests.isEmpty());
+                assertEquals(clock.instant().plus(Duration.ofDays(7)), worker.wakeUp());
+            }
+        }
     }
 
     @Test

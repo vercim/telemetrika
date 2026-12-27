@@ -66,6 +66,17 @@ publishing {
 val packagedTestClasspath = sourceSets.test.get().output +
     configurations.testRuntimeClasspath.get() + files(tasks.jar)
 
+tasks.register<Test>("demo") {
+    group = "verification"
+    description = "Shows two snapshots sent a simulated week apart to a local HTTPS receiver."
+    useJUnitPlatform()
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = packagedTestClasspath
+    filter { includeTestsMatching("dev.vercim.telemetrika.HttpTransportTest.snapshotDemo") }
+    testLogging.showStandardStreams = true
+    doNotTrackState("Show fresh snapshots on every run")
+}
+
 tasks.test {
     useJUnitPlatform()
     classpath = packagedTestClasspath
