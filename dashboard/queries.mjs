@@ -160,9 +160,16 @@ ORDER BY as_of_utc`,
   FROM configured
 )
 SELECT config_version,
-  avg(JSONExtractFloat(reported_settings, 'master_intensity')) AS average_master_intensity
-FROM intensity_sources
-WHERE JSONType(reported_settings, 'master_intensity') IN ('Int64', 'UInt64', 'Double')
+  round(avg(CASE
+    WHEN intensity <= 0 THEN 0
+    WHEN intensity >= 3.2 THEN 200
+    ELSE floor(intensity / 1.6 * 100 + 0.5)
+  END), 1) AS average_master_intensity_percent
+FROM (
+  SELECT config_version, JSONExtractFloat(reported_settings, 'master_intensity') AS intensity
+  FROM intensity_sources
+  WHERE JSONType(reported_settings, 'master_intensity') IN ('Int64', 'UInt64', 'Double')
+) AS numeric_settings
 GROUP BY config_version
 ORDER BY config_version`,
     "experimental-features": `${settings}, reported_features AS (

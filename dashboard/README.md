@@ -23,7 +23,7 @@ Production reports require the JSON boolean `authorized: true` and the selected 
 | --- | --- |
 | `active-installations.sql` | Installations with at least one matching snapshot |
 | `minecraft-versions.sql`, `loaders.sql`, `mod-versions.sql` | Installations by the reported version or loader, excluding missing values |
-| `master-intensity.sql` | Mean numeric `settings.master_intensity` by `config_version` |
+| `master-intensity.sql` | Mean Handycam slider position by `config_version` (0–200%, default 100%). Each numeric `settings.master_intensity` is scaled by 100 / 1.6, rounded to a whole percent and limited to the slider range before averaging. |
 | `experimental-features.sql` | Installations per enabled feature. One installation can count in several segments. `All disabled` requires every reported feature to be explicitly off. |
 | `active-history.sql` | Active installations in the preceding 30 days at each point |
 | `unauthorized-snapshots.sql` | Diagnostic count of events without the boolean marker across **all** projects and dates, including local and test events |

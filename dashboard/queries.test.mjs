@@ -80,6 +80,15 @@ test("groups installations by reported experimental feature states", (t) => {
   ]);
 });
 
+test("averages rounded Handycam slider positions within the 0–200 range", (t) => {
+  const run = runQueries(t, [0, 1, 3.2, 4, "1.6", null].map((master_intensity, index) => ({
+    id: String(index), timestamp: asOf, fields: { config_version: 6, settings: { master_intensity } },
+  })));
+  assert.deepEqual(run("master-intensity"), [
+    { config_version: 6, average_master_intensity_percent: 115.8 },
+  ]);
+});
+
 test("groups intensity by the latest config version for each installation", (t) => {
   const run = runQueries(t, [
     { id: "updated", timestamp: subtractDays(asOf, 1), fields: { config_version: 5, settings: { master_intensity: 1 } } },
@@ -87,8 +96,8 @@ test("groups intensity by the latest config version for each installation", (t) 
     { id: "steady", timestamp: asOf, fields: { config_version: 5, settings: { master_intensity: 1.6 } } },
   ]);
   assert.deepEqual(run("master-intensity"), [
-    { config_version: 5, average_master_intensity: 1.6 },
-    { config_version: 6, average_master_intensity: 2 },
+    { config_version: 5, average_master_intensity_percent: 100 },
+    { config_version: 6, average_master_intensity_percent: 125 },
   ]);
 });
 
@@ -121,8 +130,8 @@ test("uses the last complete snapshot for each installation and keeps settings s
     { segment: "walk_bob", installations: 1 },
   ]);
   assert.deepEqual(run("master-intensity"), [
-    { config_version: 3, average_master_intensity: 2 },
-    { config_version: 4, average_master_intensity: 0.6 },
+    { config_version: 3, average_master_intensity_percent: 125 },
+    { config_version: 4, average_master_intensity_percent: 37.5 },
   ]);
 });
 
