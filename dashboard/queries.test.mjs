@@ -19,17 +19,20 @@ function runQueries(t, rows, propertyFilter = "1") {
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());
   db.exec(`CREATE TABLE events (event TEXT, timestamp TEXT, uuid TEXT, properties TEXT);
-    CREATE TABLE utc_cuts (cut_at TEXT);`);
+    CREATE TABLE utc_buckets (bucket_start TEXT, next_bucket TEXT, range_end TEXT);`);
   const addEvent = db.prepare("INSERT INTO events VALUES (?, ?, ?, ?)");
   for (const [index, row] of rows.entries()) {
     const { timestamp, id, fields, event = "telemetrika_snapshot", projectId = "test", uuid = `${index}` } = row;
     const authorized = Object.hasOwn(row, "authorized") ? row.authorized : true;
     addEvent.run(event, timestamp, uuid, JSON.stringify({ project_id: projectId, installation_id: id, fields, authorized }));
   }
-  const addCut = db.prepare("INSERT INTO utc_cuts VALUES (?)");
-  for (let day = 0; day < 90; day++) addCut.run(subtractDays(midnight(asOf), day));
+  const addBucket = db.prepare("INSERT INTO utc_buckets VALUES (?, ?, ?)");
+  for (let day = 0; day < 90; day++) {
+    addBucket.run(subtractDays(midnight(asOf), day), subtractDays(midnight(asOf), day - 1), asOf);
+  }
 
   db.function("now", () => asOf);
+  db.function("least", (a, b) => a < b ? a : b);
   db.function("toStartOfDay", (timestamp, _zone) => midnight(timestamp));
   db.function("subtractDays", subtractDays);
   db.function("toString", (value) => String(value));
@@ -47,7 +50,7 @@ function runQueries(t, rows, propertyFilter = "1") {
     CROSS JOIN json_each(nullIf(JSONExtractRaw(snapshot_fields, 'experimental_features'), '')) AS entry`;
   return (key) => {
     const query = queries[key]
-      .replace(calendarQuery, "SELECT cut_at FROM utc_cuts")
+      .replace(calendarQuery, "SELECT * FROM utc_buckets")
       .replace(snapshotFilters, `timestamp > subtractDays(now(), 30) AND (${propertyFilter})`)
       .replace(historyPropertyFilters, propertyFilter)
       .replace(experimentalFeatureEntries, sqliteFeatures);
@@ -135,7 +138,7 @@ test("uses the last complete snapshot for each installation and keeps settings s
   ]);
 });
 
-test("recomputes the rolling window at each UTC midnight, including expiry", (t) => {
+test("counts full UTC days before midnight and the current day through now", (t) => {
   const run = runQueries(t, [
     { id: "expires", timestamp: "2026-04-20T00:00:00.000Z", fields: { mod_version: "expired" } },
     { id: "upgrades", timestamp: "2026-05-01T00:00:00.000Z", fields: { mod_version: "2.0" } },
@@ -148,11 +151,26 @@ test("recomputes the rolling window at each UTC midnight, including expiry", (t)
   assert.equal(active[0].as_of_utc, subtractDays(midnight(asOf), 89));
   const day = (date) => active.find(({ as_of_utc }) => as_of_utc.startsWith(date));
   assert.equal(day("2026-05-19").active_installations, 2);
-  assert.equal(day("2026-05-19").window_coverage, "partial");
+  assert.equal(day("2026-05-18").window_coverage, "partial");
+  assert.equal(day("2026-05-19").window_coverage, "complete");
   assert.equal(day("2026-05-20").active_installations, 1);
   assert.equal(day("2026-05-20").window_coverage, "complete");
+  assert.equal(day("2026-05-31").active_installations, 1);
   assert.equal(day("2026-06-01").active_installations, 2);
+});
 
+test("includes late reports on their own day and matches the live rolling count", (t) => {
+  const run = runQueries(t, [
+    { id: "expires", timestamp: subtractDays(asOf, 30) },
+    { id: "late", timestamp: "2026-05-31T23:59:59.999Z" },
+    { id: "today", timestamp: "2026-06-01T09:00:00.000Z" },
+    { id: "now", timestamp: asOf },
+    { id: "future", timestamp: "2026-06-01T11:00:00.000Z" },
+  ]);
+  const active = run("active-history");
+  assert.equal(active.at(-2).active_installations, 2);
+  assert.equal(active.at(-1).active_installations, 3);
+  assert.equal(active.at(-1).active_installations, run("active-installations")[0].active_installations);
 });
 
 test("uses only explicitly authorized snapshots in every report", (t) => {

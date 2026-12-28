@@ -32,6 +32,8 @@ Production reports require the JSON boolean `authorized: true` and the selected 
 
 Use bound property names such as `project_id`, `installation_id`, `fields.loader`, `fields.minecraft_version` and `fields.mod_version`. If a dashboard filter has no binding, add it to `snapshotPropertyBindings` and regenerate the queries.
 
-**History.** Use a bounded date range even if the dashboard shows all time. Each point includes matching events in the previous 30 days, including days before the displayed range. The first marked snapshot for the project determines coverage independently of property filters. A `partial` point has less than 30 days of known history. An installation that stops reporting ages out of the window.
+**History.** Use a bounded date range. Each point is labeled by the start of its UTC interval. A completed day counts installations seen during that day and the preceding 29 days. An event at midnight belongs to the new day. The last point counts the 30 days up to the selected end time or now, whichever comes first. The window can include events before the displayed range.
+
+The first marked snapshot for the project determines coverage independently of property filters. A `partial` point has less than 30 days of known history. An installation that stops reporting ages out of the window.
 
 **Diagnostics.** Use `unauthorized-snapshots.sql` as a number insight. Add an explicit `timestamp` condition to limit the time range. To verify a test delivery, inspect the event by installation ID in PostHog.

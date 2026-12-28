@@ -34,12 +34,15 @@ const calendarSteps = {
   year: "addYears",
 };
 
-export const calendarQuery = `SELECT greatest(range_start, CASE ${historyInterval}
-    ${Object.entries(calendarSteps).map(([unit, fn]) => `WHEN '${unit}' THEN ${fn}(first_bucket, bucket_index)`).join("\n    ")}
-    ELSE addDays(first_bucket, bucket_index)
-  END) AS cut_at
+const bucketAt = (index) => `CASE ${historyInterval}
+    ${Object.entries(calendarSteps).map(([unit, fn]) => `WHEN '${unit}' THEN ${fn}(first_bucket, ${index})`).join("\n    ")}
+    ELSE addDays(first_bucket, ${index})
+  END`;
+
+export const calendarQuery = `SELECT greatest(range_start, ${bucketAt("bucket_index")}) AS bucket_start,
+  ${bucketAt("bucket_index + 1")} AS next_bucket, range_end
   FROM (
-    SELECT range_start, first_bucket,
+    SELECT range_start, range_end, first_bucket,
       arrayJoin(range(toInt(greatest(0, dateDiff(${historyInterval}, first_bucket, range_end) + 1)))) AS bucket_index
     FROM (
       SELECT toTimeZone({filters.dateRange.from}, 'UTC') AS range_start,
@@ -109,22 +112,28 @@ export function dashboardQueries(projectId = "handycam") {
   WHERE JSONType(snapshot_fields, 'config_version') IN ('Int64', 'UInt64')
 )`;
 
-  const history = `${snapshots()}, calendar AS (
+  const history = `${snapshots()}, buckets_utc AS (
   ${calendarQuery}
+), calendar AS (
+  SELECT bucket_start, least(next_bucket, range_end) AS cut_at,
+    next_bucket <= range_end AS closed_bucket
+  FROM buckets_utc
 ), history_source AS (
   SELECT installation_id, received_at, event_id FROM snapshots
-  WHERE received_at > subtractDays((SELECT min(cut_at) FROM calendar), 30)
+  WHERE received_at >= subtractDays((SELECT min(cut_at) FROM calendar), 30)
     AND received_at <= (SELECT max(cut_at) FROM calendar)
     AND ${historyPropertyFilters}
 ), ranked AS (
-  SELECT calendar.cut_at AS cut_at,
+  SELECT calendar.bucket_start AS bucket_start,
     row_number() OVER (
-      PARTITION BY calendar.cut_at, history_source.installation_id
+      PARTITION BY calendar.bucket_start, history_source.installation_id
       ORDER BY history_source.received_at DESC, history_source.event_id DESC
     ) AS snapshot_rank
   FROM history_source CROSS JOIN calendar
-  WHERE history_source.received_at > subtractDays(calendar.cut_at, 30)
-    AND history_source.received_at <= calendar.cut_at
+  WHERE (calendar.closed_bucket AND history_source.received_at >= subtractDays(calendar.cut_at, 30)
+    AND history_source.received_at < calendar.cut_at)
+    OR (NOT calendar.closed_bucket AND history_source.received_at > subtractDays(calendar.cut_at, 30)
+    AND history_source.received_at <= calendar.cut_at)
 ), coverage AS (
   SELECT min(received_at) AS first_observed, count(*) AS known_reports FROM snapshots
 )`;
@@ -144,14 +153,14 @@ ${distribution(["loader"], "installations DESC, loader")}`,
     "mod-versions": `${versions}
 ${distribution(["mod_version"], "installations DESC, mod_version")}`,
     "active-history": `${history}, daily AS (
-  SELECT cut_at, count(*) AS active_installations
+  SELECT bucket_start, count(*) AS active_installations
   FROM ranked
   WHERE snapshot_rank = 1
-  GROUP BY cut_at
+  GROUP BY bucket_start
 )
-SELECT calendar.cut_at AS as_of_utc, ${coverageLabel},
+SELECT calendar.bucket_start AS as_of_utc, ${coverageLabel},
   coalesce(daily.active_installations, 0) AS active_installations
-FROM calendar LEFT JOIN daily ON calendar.cut_at = daily.cut_at
+FROM calendar LEFT JOIN daily ON calendar.bucket_start = daily.bucket_start
 CROSS JOIN coverage
 ORDER BY as_of_utc`,
     "master-intensity": `${settings}, intensity_sources AS (
