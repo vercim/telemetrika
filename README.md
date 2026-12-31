@@ -1,5 +1,3 @@
-# Telemetrika
-
 ![What does it do](https://cdn.modrinth.com/data/cached_images/31094aa33a38945cfdb386bd0028260ed83275fc_0.webp)
 
 Telemetrika sends periodic JSON snapshots from Java apps and Minecraft mods to your HTTPS endpoint. You choose the fields. The client handles scheduling, retries and a stable ID for each installation.
@@ -30,5 +28,3 @@ Start after settings load and call `telemetry.close()` on shutdown. The first sn
 ![Important](https://cdn.modrinth.com/data/cached_images/a00b60dec758b6e059c69cacb4cb278b9ee1d1b9_0.webp)
 
 Bring your own receiver. The included Worker accepts Handycam only. Explain what you collect and give users control through `.enabled(...)`.
-
-[Integration guide](docs/INTEGRATION.md) · [How it works](docs/ARCHITECTURE.md) · [Development](docs/WORKFLOW.md) · [Report an issue](https://github.com/vercim/telemetrika/issues) · [MIT license](LICENSE)
